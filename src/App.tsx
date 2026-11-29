@@ -1916,52 +1916,51 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
 
   return (
     <div className={`flex min-h-screen flex-col bg-[#1a1917] text-stone-200 ${compactUI ? 'compact-ui' : ''}`}>
-      {/* Clean, responsive top navigation bar */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#24221f]/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#81b64c] text-lg font-black text-[#161512] shadow-sm sm:h-9 sm:w-9 sm:text-xl">
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#141311]/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-3 py-2.5 sm:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#95d154] to-[#6ea83a] text-lg font-black text-[#12110f] shadow-[0_8px_24px_-12px_rgba(129,182,76,0.8)]">
               ♞
             </div>
             <div className="min-w-0">
-              <h1 className="truncate text-sm leading-tight font-bold tracking-tight text-white sm:text-base">
-                JustChess
-              </h1>
-              <p className="hidden truncate text-xs text-stone-400 sm:block">
-                {gameMeta ??
-                  (isEn
-                    ? 'Play Chess & Smart Analysis'
-                    : 'Chơi cờ & Phân tích thông minh')}
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-sm font-bold tracking-tight text-white sm:text-base">
+                  JustChess
+                </h1>
+                <span className="hidden rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-stone-400 sm:inline">
+                  {isEn ? 'Play & Analyze' : 'Chơi & Phân tích'}
+                </span>
+              </div>
+              <p className="hidden truncate text-xs text-stone-500 sm:block">
+                {gameMeta ?? (isEn ? 'Clean board. Strong analysis.' : 'Bàn cờ gọn gàng. Phân tích mạnh mẽ.')}
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-            {/* Primary unified Import CTA */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setImportModalTab('online')}
-              className="flex items-center gap-1.5 rounded-lg bg-[#81b64c] px-2.5 py-2 text-xs font-bold text-[#161512] shadow-sm transition hover:bg-[#95c75d] sm:px-3.5 sm:py-2"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#81b64c] px-3 py-2 text-xs font-bold text-[#12110f] shadow-[0_8px_20px_-12px_rgba(129,182,76,0.9)] transition hover:bg-[#93c85a] active:scale-[0.98]"
             >
               <UploadIcon className="h-4 w-4 shrink-0" />
-              <span>{isEn ? 'Load Game' : 'Tải ván'}</span>
-              <span className="hidden sm:inline">
-                {isEn ? '/ FEN' : '/ Thế cờ'}
-              </span>
+              <span className="hidden sm:inline">{isEn ? 'Load Game' : 'Tải ván'}</span>
+              <span className="sm:hidden">{isEn ? 'Load' : 'Tải'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setPuzzleModalOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg bg-[#2e2c28] px-2.5 py-2 text-xs font-bold text-stone-100 ring-1 ring-white/10 shadow-sm transition hover:bg-[#3d3a36] sm:px-3.5 sm:py-2"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] px-3 py-2 text-xs font-semibold text-stone-200 ring-1 ring-white/[0.08] transition hover:bg-white/[0.09] active:scale-[0.98]"
             >
-              <span className="text-base leading-none">🧩</span>
-              <span>{isEn ? 'Puzzles' : 'Bài tập'}</span>
+              <span className="text-sm leading-none">🧩</span>
+              <span className="hidden sm:inline">{isEn ? 'Puzzles' : 'Bài tập'}</span>
             </button>
 
-            {/* Compact Theme Swatches */}
+            <div className="hidden h-6 w-px bg-white/[0.08] sm:block" />
+
             <div
-              className="flex items-center gap-0.5 rounded-lg bg-[#1a1917] p-1 ring-1 ring-white/[0.08] sm:gap-1"
+              className="hidden items-center gap-1 rounded-xl bg-white/[0.04] p-1 ring-1 ring-white/[0.07] md:flex"
               role="group"
               aria-label={isEn ? 'Board theme' : 'Chọn màu bàn cờ'}
             >
@@ -1973,103 +1972,73 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                     key={id}
                     type="button"
                     onClick={() => setThemeId(id)}
-                    title={`${isEn ? 'Board theme' : 'Màu bàn cờ'}: ${t.name}`}
+                    title={t.name}
                     aria-label={t.name}
                     className={[
-                      'flex items-center gap-1.5 rounded-md p-1.5 text-xs font-medium transition sm:px-2',
+                      'rounded-lg p-1.5 transition',
                       active
-                        ? 'bg-[#34312d] text-white shadow-xs ring-1 ring-white/10'
-                        : 'text-stone-400 hover:text-stone-200',
+                        ? 'bg-white/[0.1] ring-1 ring-white/[0.12]'
+                        : 'hover:bg-white/[0.06]',
                     ].join(' ')}
                   >
-                    <span className="grid h-4 w-4 grid-cols-2 overflow-hidden rounded-[3px] ring-1 ring-black/40 sm:h-4.5 sm:w-4.5">
+                    <span className="grid h-4 w-4 grid-cols-2 overflow-hidden rounded-[3px] ring-1 ring-black/30">
                       <span style={{ backgroundColor: t.light }} />
                       <span style={{ backgroundColor: t.dark }} />
                       <span style={{ backgroundColor: t.dark }} />
                       <span style={{ backgroundColor: t.light }} />
                     </span>
-                    <span className="hidden lg:inline">{t.name}</span>
                   </button>
                 )
               })}
             </div>
 
-            {/* Language Switcher (VI / EN) */}
             <button
               type="button"
               onClick={handleToggleLanguage}
-              title={
-                isEn
-                  ? 'Switch to Vietnamese (Tiếng Việt)'
-                  : 'Chuyển sang tiếng Anh (English)'
-              }
-              aria-label={isEn ? 'Switch language' : 'Đổi ngôn ngữ'}
-              className="flex h-9 items-center justify-center rounded-lg bg-[#2e2c28] px-2.5 font-mono text-xs font-bold text-stone-100 ring-1 ring-white/10 transition hover:bg-[#3d3a36] sm:h-10 sm:px-3"
+              title={isEn ? 'Switch to Vietnamese' : 'Chuyển sang tiếng Anh'}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-[11px] font-bold text-stone-300 ring-1 ring-white/[0.08] transition hover:bg-white/[0.08] hover:text-white"
             >
               {lang === 'vi' ? 'VI' : 'EN'}
             </button>
 
-            {/* Compact UI toggle */}
             <button
               type="button"
               onClick={() => setCompactUI((prev) => !prev)}
               title={compactUI ? (isEn ? 'Comfortable layout' : 'Giao diện thoáng') : (isEn ? 'Compact layout' : 'Giao diện gọn')}
-              aria-label={isEn ? 'Toggle compact layout' : 'Bật/tắt giao diện gọn'}
               className={[
-                'flex h-9 w-9 items-center justify-center rounded-lg ring-1 transition sm:h-10 sm:w-10',
+                'flex h-9 w-9 items-center justify-center rounded-xl ring-1 transition',
                 compactUI
-                  ? 'bg-[#81b64c] text-[#161512] ring-[#81b64c]'
-                  : 'bg-[#2e2c28] text-stone-100 ring-white/10 hover:bg-[#3d3a36]',
+                  ? 'bg-[#81b64c]/15 text-[#b4e07c] ring-[#81b64c]/30'
+                  : 'bg-white/[0.04] text-stone-300 ring-white/[0.08] hover:bg-white/[0.08]',
               ].join(' ')}
             >
-              <span className="text-sm font-bold">{compactUI ? '−' : '+'}</span>
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                {compactUI ? <path d="M5 12h14" /> : <><path d="M5 12h14" /><path d="M12 5v14" /></>}
+              </svg>
             </button>
 
-            {/* Sound toggle */}
             <button
               type="button"
               onClick={() => setSoundEnabled((prev) => !prev)}
-              title={
-                soundEnabled
-                  ? isEn
-                    ? 'Mute sound'
-                    : 'Tắt âm thanh'
-                  : isEn
-                    ? 'Enable sound'
-                    : 'Bật âm thanh'
-              }
-              aria-label={
-                soundEnabled
-                  ? isEn
-                    ? 'Mute sound'
-                    : 'Tắt âm thanh'
-                  : isEn
-                    ? 'Enable sound'
-                    : 'Bật âm thanh'
-              }
+              title={soundEnabled ? (isEn ? 'Mute sound' : 'Tắt âm thanh') : (isEn ? 'Enable sound' : 'Bật âm thanh')}
               className={[
-                'flex h-9 w-9 items-center justify-center rounded-lg ring-1 transition sm:h-10 sm:w-10',
+                'flex h-9 w-9 items-center justify-center rounded-xl ring-1 transition',
                 soundEnabled
-                  ? 'bg-[#2e2c28] text-stone-100 ring-white/10 hover:bg-[#3d3a36]'
-                  : 'bg-[#1a1917] text-stone-500 ring-white/5 hover:text-stone-300',
+                  ? 'bg-white/[0.04] text-stone-300 ring-white/[0.08] hover:bg-white/[0.08]'
+                  : 'bg-white/[0.02] text-stone-500 ring-white/[0.05] hover:text-stone-300',
               ].join(' ')}
             >
-              {soundEnabled ? (
-                <VolumeOnIcon className="h-5 w-5" />
-              ) : (
-                <VolumeOffIcon className="h-5 w-5" />
-              )}
+              {soundEnabled ? <VolumeOnIcon className="h-4 w-4" /> : <VolumeOffIcon className="h-4 w-4" />}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Arena (Mobile-first fluid layout -> Tablet centered -> Desktop 2-column) */}
-      <main className="mx-auto grid w-full max-w-6xl flex-1 items-start gap-4 px-2 py-3 sm:gap-6 sm:px-4 sm:py-6 lg:grid-cols-[minmax(0,636px)_400px] lg:justify-center lg:gap-7">
+      <main className="mx-auto grid w-full max-w-[1400px] flex-1 items-start gap-4 px-3 py-4 sm:px-4 sm:py-5 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-5 xl:gap-6">
         {/* Left column: Evaluation Bar + Player Bars + Chessboard */}
         <section className="flex flex-col items-center gap-2 sm:gap-3">
           {/* Top PlayerBar aligned with chessboard */}
-          <div className="flex w-full max-w-[636px] gap-1.5 sm:gap-2.5">
+          <div className="flex w-full max-w-[min(100%,760px)] gap-1.5 sm:gap-2.5">
             <div className="w-4.5 shrink-0 sm:w-7" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <PlayerBar
@@ -2107,7 +2076,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
           </div>
 
           {/* Evaluation Bar + Chessboard row */}
-          <div className="flex w-full max-w-[636px] items-stretch gap-1.5 sm:gap-2.5">
+          <div className="flex w-full max-w-[min(100%,760px)] items-stretch gap-1.5 sm:gap-2.5">
             <EvaluationBar
               lang={lang}
               evaluation={activeEvalForBar}
@@ -2146,7 +2115,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
           </div>
 
           {/* Bottom PlayerBar aligned with chessboard */}
-          <div className="flex w-full max-w-[636px] gap-1.5 sm:gap-2.5">
+          <div className="flex w-full max-w-[min(100%,760px)] gap-1.5 sm:gap-2.5">
             <div className="w-4.5 shrink-0 sm:w-7" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <PlayerBar
@@ -2187,119 +2156,58 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
             </div>
           </div>
 
-          {/* Mobile & Tablet touch-friendly Replay & Flip bar right under the board */}
-          <div className="flex w-full max-w-[636px] gap-1.5 sm:gap-2.5 lg:hidden">
-            <div className="w-4.5 shrink-0 sm:w-7" aria-hidden="true" />
-            <div className="grid min-w-0 flex-1 grid-cols-5 gap-1.5 rounded-xl bg-[#24221f] p-1.5 ring-1 ring-white/[0.08]">
-              <button
-                type="button"
-                onClick={stepStart}
-                disabled={!variation && viewIndex === 0}
-                title={variation ? 'Quay lại điểm rẽ nhánh' : 'Về đầu ván'}
-                aria-label="Về đầu ván"
-                className="flex min-h-[44px] touch-manipulation items-center justify-center rounded-lg bg-[#2e2c28] text-stone-100 transition active:scale-95 hover:bg-[#3d3a36] disabled:opacity-35"
-              >
-                <FirstMoveIcon className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={stepPrev}
-                disabled={!variation && viewIndex === 0}
-                title="Nước trước"
-                aria-label="Nước trước"
-                className="flex min-h-[44px] touch-manipulation items-center justify-center rounded-lg bg-[#34312d] text-white transition active:scale-95 hover:bg-[#433f3a] disabled:opacity-35"
-              >
-                <PrevMoveIcon className="h-6 w-6" />
-              </button>
-              <button
-                type="button"
-                onClick={stepNext}
-                disabled={
-                  variation
-                    ? variation.cursor >= variation.moves.length
-                    : viewIndex >= moves.length
-                }
-                title="Nước sau"
-                aria-label="Nước sau"
-                className="flex min-h-[44px] touch-manipulation items-center justify-center rounded-lg bg-[#34312d] text-white transition active:scale-95 hover:bg-[#433f3a] disabled:opacity-35"
-              >
-                <NextMoveIcon className="h-6 w-6" />
-              </button>
-              <button
-                type="button"
-                onClick={stepEnd}
-                disabled={
-                  variation
-                    ? variation.cursor >= variation.moves.length
-                    : viewIndex >= moves.length
-                }
-                title="Về nước cuối"
-                aria-label="Về nước cuối"
-                className="flex min-h-[44px] touch-manipulation items-center justify-center rounded-lg bg-[#2e2c28] text-stone-100 transition active:scale-95 hover:bg-[#3d3a36] disabled:opacity-35"
-              >
-                <LastMoveIcon className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setOrientation((prev) => (prev === 'w' ? 'b' : 'w'))
-                }
-                title="Xoay bàn cờ"
-                aria-label="Xoay bàn cờ"
-                className="flex min-h-[44px] touch-manipulation items-center justify-center rounded-lg bg-[#2e2c28] text-stone-200 transition active:scale-95 hover:bg-[#3d3a36]"
-              >
-                <FlipIcon className="h-5 w-5" />
-              </button>
+          <div className="flex w-full max-w-[min(100%,760px)] gap-1.5 sm:gap-2.5 lg:hidden">
+            <div className="w-5 shrink-0 sm:w-7" aria-hidden="true" />
+            <div className="grid min-w-0 flex-1 grid-cols-5 gap-1 rounded-2xl bg-white/[0.04] p-1.5 ring-1 ring-white/[0.07]">
+              <button type="button" onClick={stepStart} disabled={!variation && viewIndex === 0} aria-label="First" className="flex min-h-[44px] items-center justify-center rounded-xl text-stone-300 transition hover:bg-white/[0.06] disabled:opacity-30"><FirstMoveIcon className="h-5 w-5" /></button>
+              <button type="button" onClick={stepPrev} disabled={!variation && viewIndex === 0} aria-label="Previous" className="flex min-h-[44px] items-center justify-center rounded-xl text-stone-300 transition hover:bg-white/[0.06] disabled:opacity-30"><PrevMoveIcon className="h-5 w-5" /></button>
+              <button type="button" onClick={() => { if (isAutoPlaying) setIsAutoPlaying(false); else { setVariation(null); if (viewIndex >= moves.length) setViewIndex(0); setIsAutoPlaying(true) } }} disabled={moves.length === 0} aria-label="Play" className={`flex min-h-[44px] items-center justify-center rounded-xl transition disabled:opacity-30 ${isAutoPlaying ? 'bg-[#81b64c] text-[#12110f]' : 'text-stone-300 hover:bg-white/[0.06]'}`}>{isAutoPlaying ? <PauseIcon className="h-5 w-5" /> : <PlayIcon className="h-5 w-5" />}</button>
+              <button type="button" onClick={stepNext} disabled={variation ? variation.cursor >= variation.moves.length : viewIndex >= moves.length} aria-label="Next" className="flex min-h-[44px] items-center justify-center rounded-xl text-stone-300 transition hover:bg-white/[0.06] disabled:opacity-30"><NextMoveIcon className="h-5 w-5" /></button>
+              <button type="button" onClick={() => setOrientation((prev) => (prev === 'w' ? 'b' : 'w'))} aria-label="Flip" className="flex min-h-[44px] items-center justify-center rounded-xl text-stone-300 transition hover:bg-white/[0.06]"><FlipIcon className="h-5 w-5" /></button>
             </div>
           </div>
 
-          {/* Desktop-only subtle keyboard & right-click hint */}
-          <div className="hidden w-full max-w-[636px] flex-wrap items-center justify-between gap-2 pl-9 text-[11px] text-stone-500 lg:flex">
-            <span>
-              {isEn
-                ? 'Right-click: highlight square / draw arrows ('
-                : 'Chuột phải: đánh dấu ô / kéo vẽ mũi tên ('}
-              <kbd className="rounded bg-white/5 px-1 text-stone-400">
-                Shift
-              </kbd>{' '}
-              <kbd className="rounded bg-white/5 px-1 text-stone-400">Alt</kbd>{' '}
-              <kbd className="rounded bg-white/5 px-1 text-stone-400">Ctrl</kbd>
-              )
-            </span>
-            <span>
-              {isEn ? 'Keys ' : 'Phím '}
-              <kbd className="rounded bg-white/5 px-1 text-stone-400">←</kbd>{' '}
-              <kbd className="rounded bg-white/5 px-1 text-stone-400">→</kbd>{' '}
-              {isEn ? 'step • ' : 'từng nước • '}
-              <kbd className="rounded bg-white/5 px-1 text-stone-400">↑</kbd>{' '}
-              <kbd className="rounded bg-white/5 px-1 text-stone-400">↓</kbd>{' '}
-              {isEn ? 'start/end' : 'đầu/cuối ván'}
-            </span>
+          <div className="hidden w-full max-w-[min(100%,760px)] items-center justify-center gap-4 px-2 text-[11px] text-stone-500 lg:flex">
+            <span>{isEn ? 'Right-click to draw arrows/highlights' : 'Chuột phải để vẽ mũi tên/đánh dấu ô'}</span>
+            <span className="h-3 w-px bg-white/[0.08]" />
+            <span>{isEn ? '← → move • ↑ ↓ start/end' : '← → từng nước • ↑ ↓ đầu/cuối'}</span>
           </div>
         </section>
 
-        {/* Right column: Spacious Responsive 4-Tab Sidebar */}
-        <aside className="mx-auto flex min-h-[480px] w-full max-w-[636px] flex-col overflow-hidden rounded-2xl bg-[#262421] shadow-2xl ring-1 ring-white/[0.08] lg:mx-0 lg:h-[736px] lg:max-w-none">
-          {/* Status Header */}
+        <aside className="mx-auto flex min-h-[520px] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl bg-[#1f1d1a]/95 shadow-[0_20px_60px_-30px_rgba(0,0,0,0.8)] ring-1 ring-white/[0.08] backdrop-blur-sm lg:mx-0 lg:h-[calc(100vh-140px)] lg:max-h-[860px] lg:min-h-[640px] lg:max-w-none">
           <div
             className={[
-              'flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3 text-sm font-bold',
+              'flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3',
               status.tone === 'over'
-                ? 'bg-[#81b64c]/18 text-[#b4e07c]'
+                ? 'bg-[#81b64c]/10'
                 : status.tone === 'check'
-                  ? 'bg-red-500/18 text-red-300'
-                  : 'bg-[#2c2a26] text-stone-100',
+                  ? 'bg-red-500/10'
+                  : 'bg-transparent',
             ].join(' ')}
           >
-            <span className="truncate">
-              {botThinking
-                ? `🤖 ${activeBotPreset.name} ${isEn ? 'is thinking...' : 'đang suy nghĩ...'}`
-                : status.text}
-            </span>
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-stone-500">
+                {isEn ? 'Status' : 'Trạng thái'}
+              </div>
+              <div
+                className={[
+                  'mt-0.5 truncate text-sm font-semibold',
+                  status.tone === 'over'
+                    ? 'text-[#b9e07f]'
+                    : status.tone === 'check'
+                      ? 'text-red-300'
+                      : 'text-stone-100',
+                ].join(' ')}
+              >
+                {botThinking
+                  ? `🤖 ${activeBotPreset.name} ${isEn ? 'is thinking...' : 'đang suy nghĩ...'}`
+                  : status.text}
+              </div>
+            </div>
             {moves.length > 0 && (
-              <span className="shrink-0 rounded-md bg-black/30 px-2.5 py-0.5 font-mono text-xs text-stone-300">
+              <div className="shrink-0 rounded-lg bg-white/[0.05] px-2.5 py-1 font-mono text-[11px] text-stone-400 ring-1 ring-white/[0.06]">
                 {viewIndex}/{moves.length}
-              </span>
+              </div>
             )}
           </div>
 
@@ -2364,69 +2272,32 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
             </div>
           )}
 
-          {/* 4 Clear Sidebar Tabs (Icon-over-Label, Beginner-friendly) */}
-          <div className="grid grid-cols-4 gap-1 border-b border-white/[0.07] bg-[#1e1c1a] p-1.5">
-            <button
-              type="button"
-              onClick={() => setSidebarTab('game')}
-              className={[
-                'flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-semibold transition',
-                sidebarTab === 'game'
-                  ? 'bg-[#34312d] text-white shadow-xs ring-1 ring-white/10'
-                  : 'text-stone-400 hover:bg-white/[0.04] hover:text-stone-200',
-              ].join(' ')}
-            >
-              <GameTabIcon className="h-5 w-5" />
-              <span>{isEn ? 'Game' : 'Ván đấu'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarTab('bot')}
-              className={[
-                'relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-semibold transition',
-                sidebarTab === 'bot'
-                  ? 'bg-[#34312d] text-white shadow-xs ring-1 ring-white/10'
-                  : 'text-stone-400 hover:bg-white/[0.04] hover:text-stone-200',
-              ].join(' ')}
-            >
-              <BotTabIcon className="h-5 w-5" />
-              <span>{isEn ? 'Bots' : 'Đấu Bot'}</span>
-              {botActive && (
-                <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#1e1c1a]" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarTab('review')}
-              className={[
-                'relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-semibold transition',
-                sidebarTab === 'review'
-                  ? 'bg-[#34312d] text-white shadow-xs ring-1 ring-white/10'
-                  : 'text-stone-400 hover:bg-white/[0.04] hover:text-stone-200',
-              ].join(' ')}
-            >
-              <ReviewTabIcon className="h-5 w-5" />
-              <span>{isEn ? 'Review' : 'Đánh giá'}</span>
-              {reviewResult && (
-                <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-[#81b64c] ring-2 ring-[#1e1c1a]" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarTab('engine')}
-              className={[
-                'relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-semibold transition',
-                sidebarTab === 'engine'
-                  ? 'bg-[#34312d] text-white shadow-xs ring-1 ring-white/10'
-                  : 'text-stone-400 hover:bg-white/[0.04] hover:text-stone-200',
-              ].join(' ')}
-            >
-              <EngineTabIcon className="h-5 w-5" />
-              <span>Engine</span>
-              {engineEnabled && (
-                <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#1e1c1a]" />
-              )}
-            </button>
+          <div className="grid grid-cols-4 gap-1 border-b border-white/[0.06] bg-black/10 p-1.5">
+            {([
+              { id: 'game', label: isEn ? 'Game' : 'Ván đấu', icon: <GameTabIcon className="h-4 w-4" />, dot: false },
+              { id: 'bot', label: isEn ? 'Bots' : 'Đấu Bot', icon: <BotTabIcon className="h-4 w-4" />, dot: botActive },
+              { id: 'review', label: isEn ? 'Review' : 'Đánh giá', icon: <ReviewTabIcon className="h-4 w-4" />, dot: !!reviewResult },
+              { id: 'engine', label: 'Engine', icon: <EngineTabIcon className="h-4 w-4" />, dot: engineEnabled },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSidebarTab(tab.id)}
+                className={[
+                  'relative flex items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-[11px] font-semibold transition sm:text-xs',
+                  sidebarTab === tab.id
+                    ? 'bg-white/[0.08] text-white shadow-sm ring-1 ring-white/[0.08]'
+                    : 'text-stone-400 hover:bg-white/[0.04] hover:text-stone-200',
+                ].join(' ')}
+              >
+                {tab.icon}
+                <span className="hidden sm:inline">{tab.label}</span>
+                <span className="sm:hidden">{tab.label}</span>
+                {tab.dot && (
+                  <span className={`absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full ${tab.id === 'review' ? 'bg-[#81b64c]' : 'bg-emerald-400'}`} />
+                )}
+              </button>
+            ))}
           </div>
 
           {/* TAB: ĐẤU BOT (Play vs Maia / Stockfish Bot + Chess Clock) */}
@@ -2642,7 +2513,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                               className={[
                                 'flex items-center justify-between gap-1 rounded-md px-2.5 py-1.5 text-left font-medium transition',
                                 viewIndex === row.white.ply
-                                  ? 'bg-[#81b64c]/30 text-[#dcf7b7]'
+                                  ? 'bg-[#81b64c]/18 text-[#d8f0a8] ring-1 ring-[#81b64c]/20'
                                   : 'text-stone-100 hover:bg-white/10',
                               ].join(' ')}
                             >
@@ -2694,7 +2565,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                               className={[
                                 'flex items-center justify-between gap-1 rounded-md px-2.5 py-1.5 text-left font-medium transition',
                                 viewIndex === row.black.ply
-                                  ? 'bg-[#81b64c]/30 text-[#dcf7b7]'
+                                  ? 'bg-[#81b64c]/18 text-[#d8f0a8] ring-1 ring-[#81b64c]/20'
                                   : 'text-stone-300 hover:bg-white/10',
                               ].join(' ')}
                             >
@@ -3016,185 +2887,88 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
             />
           )}
 
-          {/* Large, Easy-to-Click Replay Navigation Bar with Auto-Play */}
-          <div className="grid grid-cols-5 gap-1.5 border-t border-white/[0.07] bg-[#1e1c1a] px-3.5 py-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setIsAutoPlaying(false)
-                stepStart()
-              }}
-              disabled={!variation && viewIndex === 0}
-              title={
-                variation
-                  ? isEn
-                    ? 'Back to branch (↑ / Home)'
-                    : 'Quay lại điểm rẽ nhánh (↑ hoặc Home)'
-                  : isEn
-                    ? 'Start of game (↑ / Home)'
-                    : 'Về đầu ván (↑ hoặc Home)'
-              }
-              aria-label={isEn ? 'First move' : 'Về đầu ván'}
-              className="flex items-center justify-center rounded-xl bg-[#2d2b27] py-2.5 text-stone-100 transition hover:bg-[#3d3a36] disabled:opacity-35"
-            >
-              <FirstMoveIcon className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsAutoPlaying(false)
-                stepPrev()
-              }}
-              disabled={!variation && viewIndex === 0}
-              title={isEn ? 'Previous move (←)' : 'Nước trước (←)'}
-              aria-label={isEn ? 'Previous move' : 'Nước trước'}
-              className="flex items-center justify-center rounded-xl bg-[#2d2b27] py-2.5 text-stone-100 transition hover:bg-[#3d3a36] disabled:opacity-35"
-            >
-              <PrevMoveIcon className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (isAutoPlaying) {
-                  setIsAutoPlaying(false)
-                } else {
-                  setVariation(null)
-                  if (viewIndex >= moves.length) setViewIndex(0)
-                  setIsAutoPlaying(true)
-                }
-              }}
-              disabled={moves.length === 0}
-              title={
-                isAutoPlaying
-                  ? isEn
-                    ? 'Pause replay'
-                    : 'Tạm dừng tự phát'
-                  : isEn
-                    ? 'Auto-play game'
-                    : 'Tự động phát lại ván đấu'
-              }
-              aria-label={isAutoPlaying ? 'Pause' : 'Play'}
-              className={[
-                'flex items-center justify-center rounded-xl py-2.5 transition disabled:opacity-35',
-                isAutoPlaying
-                  ? 'bg-[#81b64c] text-[#161512] shadow-xs hover:bg-[#95c75d]'
-                  : 'bg-[#2d2b27] text-stone-100 hover:bg-[#3d3a36]',
-              ].join(' ')}
-            >
-              {isAutoPlaying ? (
-                <PauseIcon className="h-5 w-5" />
-              ) : (
-                <PlayIcon className="h-5 w-5" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsAutoPlaying(false)
-                stepNext()
-              }}
-              disabled={
-                variation
-                  ? variation.cursor >= variation.moves.length
-                  : viewIndex >= moves.length
-              }
-              title={isEn ? 'Next move (→)' : 'Nước sau (→)'}
-              aria-label={isEn ? 'Next move' : 'Nước sau'}
-              className="flex items-center justify-center rounded-xl bg-[#2d2b27] py-2.5 text-stone-100 transition hover:bg-[#3d3a36] disabled:opacity-35"
-            >
-              <NextMoveIcon className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsAutoPlaying(false)
-                stepEnd()
-              }}
-              disabled={
-                variation
-                  ? variation.cursor >= variation.moves.length
-                  : viewIndex >= moves.length
-              }
-              title={isEn ? 'Last move (↓ / End)' : 'Về nước cuối (↓ hoặc End)'}
-              aria-label={isEn ? 'Last move' : 'Về nước cuối'}
-              className="flex items-center justify-center rounded-xl bg-[#2d2b27] py-2.5 text-stone-100 transition hover:bg-[#3d3a36] disabled:opacity-35"
-            >
-              <LastMoveIcon className="h-5 w-5" />
-            </button>
+          <div className="grid grid-cols-5 gap-1 border-t border-white/[0.06] bg-black/10 p-2">
+            {[
+              { label: isEn ? 'Start' : 'Đầu', icon: <FirstMoveIcon className="h-4 w-4" />, onClick: () => { setIsAutoPlaying(false); stepStart() }, disabled: !variation && viewIndex === 0 },
+              { label: isEn ? 'Prev' : 'Trước', icon: <PrevMoveIcon className="h-4 w-4" />, onClick: () => { setIsAutoPlaying(false); stepPrev() }, disabled: !variation && viewIndex === 0 },
+              { label: isAutoPlaying ? (isEn ? 'Pause' : 'Dừng') : (isEn ? 'Play' : 'Phát'), icon: isAutoPlaying ? <PauseIcon className="h-4 w-4" /> : <PlayIcon className="h-4 w-4" />, onClick: () => { if (isAutoPlaying) { setIsAutoPlaying(false) } else { setVariation(null); if (viewIndex >= moves.length) setViewIndex(0); setIsAutoPlaying(true) } }, disabled: moves.length === 0, primary: isAutoPlaying },
+              { label: isEn ? 'Next' : 'Sau', icon: <NextMoveIcon className="h-4 w-4" />, onClick: () => { setIsAutoPlaying(false); stepNext() }, disabled: variation ? variation.cursor >= variation.moves.length : viewIndex >= moves.length },
+              { label: isEn ? 'End' : 'Cuối', icon: <LastMoveIcon className="h-4 w-4" />, onClick: () => { setIsAutoPlaying(false); stepEnd() }, disabled: variation ? variation.cursor >= variation.moves.length : viewIndex >= moves.length },
+            ].map((btn) => (
+              <button
+                key={btn.label}
+                type="button"
+                onClick={btn.onClick}
+                disabled={btn.disabled}
+                title={btn.label}
+                className={[
+                  'flex items-center justify-center rounded-xl py-2.5 transition disabled:opacity-30',
+                  btn.primary
+                    ? 'bg-[#81b64c] text-[#12110f] hover:bg-[#93c85a]'
+                    : 'text-stone-300 hover:bg-white/[0.06] hover:text-white',
+                ].join(' ')}
+              >
+                {btn.icon}
+              </button>
+            ))}
           </div>
 
-          {/* Primary Action Controls & Clean Copy/Export Row */}
-          <div className="border-t border-white/[0.07] bg-[#22201d] p-3.5">
+          <div className="border-t border-white/[0.06] bg-black/10 p-3">
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  setOrientation((prev) => (prev === 'w' ? 'b' : 'w'))
-                }
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#32302c] px-3 py-2.5 text-xs font-semibold text-stone-100 transition hover:bg-[#403d38]"
+                onClick={() => setOrientation((prev) => (prev === 'w' ? 'b' : 'w'))}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.05] px-3 py-2 text-xs font-medium text-stone-200 ring-1 ring-white/[0.06] transition hover:bg-white/[0.08]"
               >
-                <FlipIcon className="h-4 w-4 shrink-0" />
-                <span>{isEn ? 'Flip' : 'Xoay bàn'}</span>
+                <FlipIcon className="h-4 w-4" />
+                <span>{isEn ? 'Flip' : 'Xoay'}</span>
               </button>
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={!variation && viewIndex === 0}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#32302c] px-3 py-2.5 text-xs font-semibold text-stone-100 transition hover:bg-[#403d38] disabled:opacity-35"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/[0.05] px-3 py-2 text-xs font-medium text-stone-200 ring-1 ring-white/[0.06] transition hover:bg-white/[0.08] disabled:opacity-30"
               >
-                <UndoIcon className="h-4 w-4 shrink-0" />
+                <UndoIcon className="h-4 w-4" />
                 <span>{isEn ? 'Undo' : 'Hoàn tác'}</span>
               </button>
               <button
                 type="button"
                 onClick={handleReset}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#81b64c] px-3 py-2.5 text-xs font-bold text-[#161512] shadow-xs transition hover:bg-[#95c75d]"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#81b64c] px-3 py-2 text-xs font-bold text-[#12110f] transition hover:bg-[#93c85a]"
               >
-                <ResetIcon className="h-4 w-4 shrink-0" />
-                <span>{isEn ? 'New Game' : 'Ván mới'}</span>
+                <ResetIcon className="h-4 w-4" />
+                <span>{isEn ? 'New' : 'Ván mới'}</span>
               </button>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
+            <div className="mt-2 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => handleCopy('fen')}
                 title={fen}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1a1917] py-2 text-xs font-medium text-stone-300 ring-1 ring-white/[0.06] transition hover:bg-[#2c2a26] hover:text-white"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200"
               >
-                <CopyIcon className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-                <span>
-                  {copiedType === 'fen'
-                    ? isEn
-                      ? 'Copied ✓'
-                      : 'Đã chép ✓'
-                    : 'FEN'}
-                </span>
+                <CopyIcon className="h-3.5 w-3.5" />
+                <span>{copiedType === 'fen' ? (isEn ? 'Copied' : 'Đã chép') : 'FEN'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleCopy('pgn')}
                 disabled={moves.length === 0}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1a1917] py-2 text-xs font-medium text-stone-300 ring-1 ring-white/[0.06] transition hover:bg-[#2c2a26] hover:text-white disabled:opacity-35"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200 disabled:opacity-30"
               >
-                <CopyIcon className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-                <span>
-                  {copiedType === 'pgn'
-                    ? isEn
-                      ? 'Copied ✓'
-                      : 'Đã chép ✓'
-                    : 'PGN'}
-                </span>
+                <CopyIcon className="h-3.5 w-3.5" />
+                <span>{copiedType === 'pgn' ? (isEn ? 'Copied' : 'Đã chép') : 'PGN'}</span>
               </button>
               <button
                 type="button"
                 onClick={handleDownloadPgn}
                 disabled={moves.length === 0}
-                title={isEn ? 'Download .pgn file' : 'Tải xuống file .pgn'}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1a1917] py-2 text-xs font-medium text-stone-300 ring-1 ring-white/[0.06] transition hover:bg-[#2c2a26] hover:text-white disabled:opacity-35"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200 disabled:opacity-30"
               >
-                <DownloadIcon className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-                <span>{isEn ? '.PGN' : 'Tải .PGN'}</span>
+                <DownloadIcon className="h-3.5 w-3.5" />
+                <span>{isEn ? 'Export' : 'Tải PGN'}</span>
               </button>
             </div>
           </div>

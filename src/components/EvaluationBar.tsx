@@ -81,11 +81,10 @@ export function EvaluationBar({
             : 'Stockfish đang tắt'
       }
       className={[
-        'relative flex w-4.5 shrink-0 flex-col overflow-hidden rounded-md bg-[#3c3935] shadow-inner ring-1 ring-black/60 select-none sm:w-7',
-        enabled ? 'opacity-100' : 'opacity-40',
+        'relative flex w-5 shrink-0 flex-col overflow-hidden rounded-xl bg-[#2a2825] shadow-inner ring-1 ring-white/[0.08] select-none sm:w-7',
+        enabled ? 'opacity-100' : 'opacity-35',
       ].join(' ')}
     >
-      {/* White advantage fill */}
       <div
         className={[
           'absolute inset-x-0 bg-[#f0efe9] transition-[height] duration-500 ease-out',
@@ -93,11 +92,7 @@ export function EvaluationBar({
         ].join(' ')}
         style={{ height: `${whitePercent}%` }}
       />
-
-      {/* Center 0.0 tick mark */}
-      <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-px bg-black/25" />
-
-      {/* Score label */}
+      <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 h-px bg-black/20" />
       <span
         className={[
           'pointer-events-none absolute inset-x-0 z-20 text-center text-[8px] leading-none font-bold tracking-tighter sm:text-[10px]',

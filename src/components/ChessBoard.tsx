@@ -532,7 +532,7 @@ export const ChessBoard = memo(function ChessBoard({
       <div
         ref={boardRef}
         onContextMenu={(e) => e.preventDefault()}
-        className="relative grid aspect-square w-full grid-cols-8 overflow-hidden rounded-md shadow-[0_14px_40px_rgba(0,0,0,0.55)] ring-1 ring-black/60 touch-none"
+        className="relative grid aspect-square w-full grid-cols-8 overflow-hidden rounded-2xl shadow-[0_24px_60px_-20px_rgba(0,0,0,0.75)] ring-1 ring-white/[0.08] touch-none"
       >
         {displayRanks.map((rank, displayRow) =>
           displayFiles.map((file, displayCol) => {
