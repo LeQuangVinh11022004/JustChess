@@ -1,4 +1,5 @@
 import {
+  Chess,
   DEFAULT_POSITION,
   type PieceSymbol,
   type Square,
@@ -220,10 +221,25 @@ export function App() {
   const [pendingPromotion, setPendingPromotion] =
     useState<PendingPromotion | null>(null)
   const [importModalTab, setImportModalTab] = useState<ImportTab | null>(null)
+const [compactUI, setCompactUI] = useState<boolean>(() => {
+  try {
+    return window.localStorage.getItem('justchess-compact-ui') === '1'
+  } catch {
+    return false
+  }
+})
 const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
   const [copiedType, setCopiedType] = useState<'fen' | 'pgn' | null>(null)
   const [lang, setLang] = useState<Language>(getInitialLanguage)
   const isEn = lang === 'en'
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('justchess-compact-ui', compactUI ? '1' : '0')
+    } catch {
+      // ignore
+    }
+  }, [compactUI])
 
   const handleToggleLanguage = () => {
     setLang((prev) => {
@@ -1079,8 +1095,8 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
     const { startNumber, startsWithBlack } = getInitialMoveInfo(startFen)
     const rows: Array<{
       moveNumber: number
-      white?: { san: string; ply: number }
-      black?: { san: string; ply: number }
+      white?: { san: string; ply: number; clock?: string }
+      black?: { san: string; ply: number; clock?: string }
     }> = []
 
     let cursor = 0
@@ -1088,16 +1104,16 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
     if (startsWithBlack && moves.length > 0) {
       rows.push({
         moveNumber: currentNumber,
-        black: { san: moves[0].san, ply: 1 },
+        black: { san: moves[0].san, ply: 1, clock: moves[0].clock },
       })
       cursor = 1
       currentNumber += 1
     }
     while (cursor < moves.length) {
-      const whiteMove = { san: moves[cursor].san, ply: cursor + 1 }
+      const whiteMove = { san: moves[cursor].san, ply: cursor + 1, clock: moves[cursor].clock }
       const blackMove =
         cursor + 1 < moves.length
-          ? { san: moves[cursor + 1].san, ply: cursor + 2 }
+          ? { san: moves[cursor + 1].san, ply: cursor + 2, clock: moves[cursor + 1].clock }
           : undefined
       rows.push({
         moveNumber: currentNumber,
@@ -1640,12 +1656,39 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
     )
 
     const verboseMoves = parsed.history({ verbose: true })
-    const importedMoves: StoredMove[] = verboseMoves.map((m) => ({
-      from: m.from,
-      to: m.to,
-      san: m.san,
-      promotion: m.promotion,
-    }))
+
+    // Extract per-move clock (remaining time) from PGN comments like {[%clk 0:09:58]}
+    const comments =
+      typeof parsed.getComments === 'function' ? parsed.getComments() : []
+    const clockByFen = new Map<string, string>()
+    for (const c of comments) {
+      const m = c.comment?.match(/\[%clk ([^\]]+)\]/)
+      if (m && c.fen) clockByFen.set(c.fen, m[1])
+    }
+
+    const tempGame = new Chess()
+    if (customStartFen !== DEFAULT_POSITION) {
+      try {
+        tempGame.load(customStartFen)
+      } catch {
+        // ignore
+      }
+    }
+    const importedMoves: StoredMove[] = verboseMoves.map((m) => {
+      try {
+        tempGame.move({ from: m.from, to: m.to, promotion: m.promotion })
+      } catch {
+        // ignore
+      }
+      const clock = clockByFen.get(tempGame.fen())
+      return {
+        from: m.from,
+        to: m.to,
+        san: m.san,
+        promotion: m.promotion,
+        clock,
+      }
+    })
 
     setVariation(null)
     setLiveMoveCtx(null)
@@ -1872,7 +1915,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
   const isReviewingEarlier = viewIndex < moves.length
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#1a1917] text-stone-200">
+    <div className={`flex min-h-screen flex-col bg-[#1a1917] text-stone-200 ${compactUI ? 'compact-ui' : ''}`}>
       {/* Clean, responsive top navigation bar */}
       <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-[#24221f]/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
@@ -1964,6 +2007,22 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
               className="flex h-9 items-center justify-center rounded-lg bg-[#2e2c28] px-2.5 font-mono text-xs font-bold text-stone-100 ring-1 ring-white/10 transition hover:bg-[#3d3a36] sm:h-10 sm:px-3"
             >
               {lang === 'vi' ? 'VI' : 'EN'}
+            </button>
+
+            {/* Compact UI toggle */}
+            <button
+              type="button"
+              onClick={() => setCompactUI((prev) => !prev)}
+              title={compactUI ? (isEn ? 'Comfortable layout' : 'Giao diện thoáng') : (isEn ? 'Compact layout' : 'Giao diện gọn')}
+              aria-label={isEn ? 'Toggle compact layout' : 'Bật/tắt giao diện gọn'}
+              className={[
+                'flex h-9 w-9 items-center justify-center rounded-lg ring-1 transition sm:h-10 sm:w-10',
+                compactUI
+                  ? 'bg-[#81b64c] text-[#161512] ring-[#81b64c]'
+                  : 'bg-[#2e2c28] text-stone-100 ring-white/10 hover:bg-[#3d3a36]',
+              ].join(' ')}
+            >
+              <span className="text-sm font-bold">{compactUI ? '−' : '+'}</span>
             </button>
 
             {/* Sound toggle */}
@@ -2563,7 +2622,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                         <div
                           key={`${row.moveNumber}-${idx}`}
                           className={[
-                            'grid grid-cols-[42px_1fr_1fr] items-center rounded-lg px-2 py-0.5',
+                            'move-list-item grid grid-cols-[42px_1fr_1fr] items-center rounded-lg px-2 py-0.5',
                             idx % 2 === 1 ? 'bg-white/[0.025]' : '',
                           ].join(' ')}
                         >
@@ -2588,6 +2647,11 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                               ].join(' ')}
                             >
                               <span>{row.white.san}</span>
+                            {row.white.clock && (
+                              <span className="ml-1.5 text-[10px] text-stone-400">
+                                {row.white.clock}
+                              </span>
+                            )}
                               {whiteReview &&
                                 whiteReview.classification !== 'good' && (
                                   <span
@@ -2635,6 +2699,11 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                               ].join(' ')}
                             >
                               <span>{row.black.san}</span>
+                            {row.black.clock && (
+                              <span className="ml-1.5 text-[10px] text-stone-400">
+                                {row.black.clock}
+                              </span>
+                            )}
                               {blackReview &&
                                 blackReview.classification !== 'good' && (
                                   <span

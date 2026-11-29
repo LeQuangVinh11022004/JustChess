@@ -19,6 +19,7 @@ export interface StoredMove {
   to: Square
   san: string
   promotion?: PieceSymbol
+  clock?: string
 }
 
 export interface VariationBranch {

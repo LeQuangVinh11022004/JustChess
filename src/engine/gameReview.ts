@@ -101,7 +101,8 @@ export function detectTimeControl(
   if (
     speed.includes('classical') ||
     speed.includes('correspondence') ||
-    speed.includes('daily')
+    speed.includes('daily') ||
+    speed.includes('standard')
   ) {
     return 'classical'
   }
@@ -1163,7 +1164,7 @@ function toCrossPlatformFromChessCom(
     rapid: { lichessExtra: 0, fideShift: 0 },
     classical: { lichessExtra: -20, fideShift: 35 },
   }
-  const extra = tcExtra[timeControl]
+  const extra = tcExtra[timeControl] ?? tcExtra.rapid
 
   const lichessOffset =
     (rawChessCom < 2200
@@ -1228,7 +1229,7 @@ function computeRawChessComPerf(params: {
   const objectiveElo =
     0.55 * eloFromAcc +
     0.45 * eloFromAcpl +
-    tcShiftMap[timeControl] +
+    (tcShiftMap[timeControl] ?? 0) +
     resultNudge
 
   return Math.max(300, Math.min(3350, objectiveElo))

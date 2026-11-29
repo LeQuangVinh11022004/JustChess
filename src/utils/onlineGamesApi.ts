@@ -60,7 +60,7 @@ async function fetchLichessGames(
   limit = 15,
 ): Promise<OnlineGameSummary[]> {
   const cleanUser = username.trim()
-  const url = `https://lichess.org/api/games/user/${encodeURIComponent(cleanUser)}?max=${limit}&pgnInJson=true&clocks=false&evals=false`
+  const url = `https://lichess.org/api/games/user/${encodeURIComponent(cleanUser)}?max=${limit}&pgnInJson=true&clocks=true&evals=false`
 
   const res = await fetch(url, {
     headers: { Accept: 'application/x-ndjson' },
