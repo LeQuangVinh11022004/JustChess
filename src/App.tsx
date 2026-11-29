@@ -1,11 +1,10 @@
 import {
-  Chess,
   DEFAULT_POSITION,
-  type Move,
   type PieceSymbol,
   type Square,
 } from 'chess.js'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { BotTabPanel } from './components/BotTabPanel'
 import {
   ChessBoard,
   type BoardArrow,
@@ -13,17 +12,21 @@ import {
   type LastMove,
   type PendingPromotion,
 } from './components/ChessBoard'
+import { EngineTabPanel } from './components/EngineTabPanel'
 import { EvaluationBar } from './components/EvaluationBar'
 import { GameReviewPanel } from './components/GameReviewPanel'
 import {
   BotTabIcon,
   CopyIcon,
+  DownloadIcon,
   EngineTabIcon,
   FirstMoveIcon,
   FlipIcon,
   GameTabIcon,
   LastMoveIcon,
   NextMoveIcon,
+  PauseIcon,
+  PlayIcon,
   PrevMoveIcon,
   ResetIcon,
   ReviewTabIcon,
@@ -32,8 +35,12 @@ import {
   VolumeOffIcon,
   VolumeOnIcon,
 } from './components/Icons'
-import { ImportModal, type ImportTab } from './components/ImportModal'
+import type { ImportTab } from './components/ImportModal'
 import { PlayerBar } from './components/PlayerBar'
+
+const ImportModal = lazy(() =>
+  import('./components/ImportModal').then((m) => ({ default: m.ImportModal })),
+)
 import {
   BOT_PRESETS,
   getStockfishBotMove,
@@ -77,6 +84,25 @@ import {
   getMaterialSummary,
   type BoardThemeId,
 } from './utils/boardThemes'
+import {
+  buildGameAtPly,
+  CLOCK_PRESETS,
+  DEFAULT_PLAYERS,
+  ENGINE_MODES,
+  findCheckedKingSquare,
+  getGameStatus,
+  getInitialMoveInfo,
+  parseUciMove,
+  playSoundForMove,
+  uciLineToSan,
+  type EngineMode,
+  type MaiaEloLevel,
+  type PlayerInfo,
+  type PlayersState,
+  type SidebarTab,
+  type StoredMove,
+  type VariationBranch,
+} from './utils/chessHelpers'
 import { chessSounds, getSoundForSan } from './utils/chessSounds'
 import {
   CLASSIFICATION_LABEL,
@@ -88,239 +114,10 @@ import {
   fetchOnlinePlayerProfile,
   type OnlineGameSummary,
 } from './utils/onlineGamesApi'
+import { detectOpening } from './utils/openings'
 import { parsePgnRobust } from './utils/pgnParser'
 
-type EngineMode = 'stockfish' | 'maia' | 'cloud' | 'compare'
-
-type SidebarTab = 'game' | 'bot' | 'review' | 'engine'
-
-const MAIA_ELO_LEVELS = [1100, 1300, 1500, 1700, 1900] as const
-type MaiaEloLevel = (typeof MAIA_ELO_LEVELS)[number]
-
-interface StoredMove {
-  from: Square
-  to: Square
-  san: string
-  promotion?: PieceSymbol
-}
-
-interface VariationBranch {
-  /** Mainline ply where this variation branches off */
-  branchPly: number
-  moves: StoredMove[]
-  /** Current ply inside variation (1 .. moves.length) */
-  cursor: number
-}
-
-interface PlayerInfo {
-  name: string
-  title?: string
-  rating?: number
-  fideRating?: number
-}
-
-interface PlayersState {
-  white: PlayerInfo
-  black: PlayerInfo
-}
-
-const DEFAULT_PLAYERS: PlayersState = {
-  white: { name: 'Quân Trắng' },
-  black: { name: 'Quân Đen' },
-}
-
 const ENGINE_DEPTH = 15
-
-const ENGINE_MODES: Array<{ id: EngineMode; label: string; desc: string }> = [
-  {
-    id: 'stockfish',
-    label: 'Stockfish 19',
-    desc: '~3600+ Elo • NNUE WASM Local',
-  },
-  {
-    id: 'maia',
-    label: 'Maia Chess',
-    desc: 'Mô phỏng người thật 1100–1900',
-  },
-  {
-    id: 'cloud',
-    label: 'Lichess Cloud',
-    desc: 'Stockfish Cloud depth 30–60+',
-  },
-  {
-    id: 'compare',
-    label: 'SF19 vs Maia',
-    desc: 'So sánh Máy tối ưu vs Người thật',
-  },
-]
-
-function buildGameAtPly(
-  startFen: string,
-  moves: StoredMove[],
-  ply: number,
-): Chess {
-  const instance = new Chess()
-  if (startFen !== DEFAULT_POSITION) {
-    instance.load(startFen)
-  }
-  const limit = Math.min(ply, moves.length)
-  for (let i = 0; i < limit; i++) {
-    const m = moves[i]
-    instance.move({
-      from: m.from,
-      to: m.to,
-      promotion: m.promotion,
-    })
-  }
-  return instance
-}
-
-function getGameStatus(
-  game: Chess,
-  lang: Language = 'vi',
-): { text: string; tone: 'normal' | 'check' | 'over' } {
-  const isEn = lang === 'en'
-  if (game.isCheckmate()) {
-    const winner =
-      game.turn() === 'w'
-        ? isEn
-          ? 'Black'
-          : 'Đen'
-        : isEn
-          ? 'White'
-          : 'Trắng'
-    return {
-      text: isEn
-        ? `Checkmate • ${winner} wins`
-        : `Chiếu hết • Quân ${winner} thắng`,
-      tone: 'over',
-    }
-  }
-  if (game.isStalemate()) {
-    return { text: isEn ? 'Draw • Stalemate' : 'Hòa cờ • Stalemate', tone: 'over' }
-  }
-  if (game.isThreefoldRepetition()) {
-    return {
-      text: isEn ? 'Draw • Threefold Repetition' : 'Hòa cờ • Lặp nước 3 lần',
-      tone: 'over',
-    }
-  }
-  if (game.isInsufficientMaterial()) {
-    return {
-      text: isEn
-        ? 'Draw • Insufficient Material'
-        : 'Hòa cờ • Không đủ lực lượng',
-      tone: 'over',
-    }
-  }
-  if (game.isDraw()) return { text: isEn ? 'Draw' : 'Hòa cờ', tone: 'over' }
-
-  const turnLabel =
-    game.turn() === 'w'
-      ? isEn
-        ? 'White'
-        : 'Trắng'
-      : isEn
-        ? 'Black'
-        : 'Đen'
-  if (game.inCheck()) {
-    return {
-      text: isEn
-        ? `${turnLabel} to move • Check!`
-        : `Lượt ${turnLabel} • Đang bị chiếu!`,
-      tone: 'check',
-    }
-  }
-  return {
-    text: isEn ? `${turnLabel} to move` : `Lượt của quân ${turnLabel}`,
-    tone: 'normal',
-  }
-}
-
-function findCheckedKingSquare(game: Chess): Square | null {
-  if (!game.inCheck()) return null
-  const turn = game.turn()
-  for (const row of game.board()) {
-    for (const cell of row) {
-      if (cell && cell.type === 'k' && cell.color === turn) {
-        return cell.square
-      }
-    }
-  }
-  return null
-}
-
-function getInitialMoveInfo(startFen: string): {
-  startNumber: number
-  startsWithBlack: boolean
-} {
-  const parts = startFen.split(' ')
-  const startsWithBlack = parts[1] === 'b'
-  const parsedNumber = Number.parseInt(parts[5] ?? '1', 10)
-  return {
-    startNumber: Number.isNaN(parsedNumber) ? 1 : parsedNumber,
-    startsWithBlack,
-  }
-}
-
-function parseUciMove(
-  uci: string | null,
-): { from: Square; to: Square; promotion?: PieceSymbol } | null {
-  if (!uci || uci.length < 4) return null
-  const from = uci.slice(0, 2) as Square
-  const to = uci.slice(2, 4) as Square
-  const promo = uci[4] as PieceSymbol | undefined
-  return { from, to, promotion: promo }
-}
-
-function uciLineToSan(fen: string, pv: string[], maxMoves = 4): string {
-  const temp = new Chess()
-  try {
-    temp.load(fen)
-  } catch {
-    return pv.slice(0, maxMoves).join(' ')
-  }
-  const sans: string[] = []
-  for (const uci of pv.slice(0, maxMoves)) {
-    const parsed = parseUciMove(uci)
-    if (!parsed) break
-    try {
-      const m = temp.move({
-        from: parsed.from,
-        to: parsed.to,
-        promotion: parsed.promotion,
-      })
-      sans.push(m.san)
-    } catch {
-      break
-    }
-  }
-  return sans.join(' ')
-}
-
-function playSoundForMove(executed: Move, nextGame: Chess): void {
-  if (nextGame.isGameOver()) {
-    chessSounds.play('gameOver')
-    return
-  }
-  if (nextGame.inCheck()) {
-    chessSounds.play('check')
-    return
-  }
-  if (executed.promotion) {
-    chessSounds.play('promote')
-    return
-  }
-  if (executed.san === 'O-O' || executed.san === 'O-O-O') {
-    chessSounds.play('castle')
-    return
-  }
-  if (executed.captured) {
-    chessSounds.play('capture')
-    return
-  }
-  chessSounds.play('move')
-}
 
 const SESSION_STORAGE_KEY = 'justchess-session-v1'
 
@@ -497,11 +294,16 @@ export function App() {
     bestMove: null,
   })
 
-  // Play vs Bot state
+  // Play vs Bot & Chess Clock state
   const [botActive, setBotActive] = useState<boolean>(false)
   const [botPresetId, setBotPresetId] = useState<BotPresetId>('sf-1500')
   const [playerSide, setPlayerSide] = useState<'w' | 'b'>('w')
   const [botThinking, setBotThinking] = useState<boolean>(false)
+  const [clockPresetId, setClockPresetId] = useState<string>('none')
+  const [whiteClock, setWhiteClock] = useState<number | null>(null)
+  const [blackClock, setBlackClock] = useState<number | null>(null)
+  const [flaggedSide, setFlaggedSide] = useState<'w' | 'b' | null>(null)
+  const [isAutoPlaying, setIsAutoPlaying] = useState<boolean>(false)
   const botAbortRef = useRef<AbortController | null>(null)
   const botMaiaCallbackRef = useRef<((uci: string | null) => void) | null>(null)
   const botMaiaReqIdRef = useRef<number | null>(null)
@@ -588,13 +390,84 @@ export function App() {
   }, [startFen, moves, viewIndex, variation])
   const fen = displayGame.fen()
   const isCheckmate = displayGame.isCheckmate()
-  const isGameOver = displayGame.isGameOver()
+  const isGameOver = displayGame.isGameOver() || flaggedSide !== null
   const theme = BOARD_THEMES[themeId]
   const board = displayGame.board()
   const turn = displayGame.turn()
-  const status = getGameStatus(displayGame, lang)
+  const status = getGameStatus(displayGame, lang, flaggedSide)
   const checkedKingSquare = findCheckedKingSquare(displayGame)
   const material = getMaterialSummary(displayGame)
+  const activeClockPreset =
+    CLOCK_PRESETS.find((p) => p.id === clockPresetId) ?? CLOCK_PRESETS[0]
+
+  const detectedOpening = useMemo(() => {
+    if (startFen !== DEFAULT_POSITION || moves.length === 0) return null
+    const limit = Math.min(viewIndex > 0 ? viewIndex : moves.length, 24)
+    return detectOpening(moves.slice(0, limit).map((m) => m.san))
+  }, [startFen, moves, viewIndex])
+
+  // Countdown Chess Clock (ticks every 100ms when active & game in progress)
+  const isClockRunning =
+    whiteClock !== null &&
+    blackClock !== null &&
+    !isGameOver &&
+    !variation &&
+    viewIndex === moves.length &&
+    moves.length > 0
+
+  useEffect(() => {
+    if (!isClockRunning) return
+    let lastTick = performance.now()
+    const timer = window.setInterval(() => {
+      const now = performance.now()
+      const dt = (now - lastTick) / 1000
+      lastTick = now
+      if (turn === 'w') {
+        setWhiteClock((prev) => {
+          if (prev === null) return null
+          const next = Math.max(0, prev - dt)
+          if (next <= 0) {
+            setFlaggedSide('w')
+            if (soundEnabled) chessSounds.play('gameOver')
+          }
+          return next
+        })
+      } else {
+        setBlackClock((prev) => {
+          if (prev === null) return null
+          const next = Math.max(0, prev - dt)
+          if (next <= 0) {
+            setFlaggedSide('b')
+            if (soundEnabled) chessSounds.play('gameOver')
+          }
+          return next
+        })
+      }
+    }, 100)
+    return () => window.clearInterval(timer)
+  }, [isClockRunning, turn, soundEnabled])
+
+  // Auto-play replay timer (steps smoothly every 750ms until the end of the game)
+  useEffect(() => {
+    if (!isAutoPlaying) return
+    const timer = window.setInterval(() => {
+      setViewIndex((prev) => {
+        if (prev >= moves.length) {
+          setIsAutoPlaying(false)
+          return prev
+        }
+        const next = prev + 1
+        if (soundEnabled) {
+          chessSounds.play(getSoundForSan(moves[next - 1]?.san))
+        }
+        if (next >= moves.length) {
+          setIsAutoPlaying(false)
+        }
+        return next
+      })
+    }, 750)
+    return () => window.clearInterval(timer)
+  }, [isAutoPlaying, moves, soundEnabled])
 
   const lastMove: LastMove | null = variation
     ? variation.cursor > 0
@@ -1001,6 +874,15 @@ export function App() {
     botAbortRef.current?.abort()
     resetStockfishBotCache()
     clearReview()
+    setIsAutoPlaying(false)
+    setFlaggedSide(null)
+    if (activeClockPreset.initialSec > 0) {
+      setWhiteClock(activeClockPreset.initialSec)
+      setBlackClock(activeClockPreset.initialSec)
+    } else {
+      setWhiteClock(null)
+      setBlackClock(null)
+    }
     setVariation(null)
     setLiveMoveCtx(null)
     setStartFen(DEFAULT_POSITION)
@@ -1563,6 +1445,13 @@ export function App() {
     })
     setMoves(updatedMoves)
     setViewIndex(updatedMoves.length)
+    if (activeClockPreset.incrementSec > 0 && whiteClock !== null && blackClock !== null) {
+      if (moverColor === 'w') {
+        setWhiteClock((prev) => (prev !== null ? prev + activeClockPreset.incrementSec : null))
+      } else {
+        setBlackClock((prev) => (prev !== null ? prev + activeClockPreset.incrementSec : null))
+      }
+    }
     setSelectedSquare(null)
     setPendingPromotion(null)
   }
@@ -1642,6 +1531,15 @@ export function App() {
     botAbortRef.current?.abort()
     setBotActive(false)
     setBotThinking(false)
+    setIsAutoPlaying(false)
+    setFlaggedSide(null)
+    if (activeClockPreset.initialSec > 0) {
+      setWhiteClock(activeClockPreset.initialSec)
+      setBlackClock(activeClockPreset.initialSec)
+    } else {
+      setWhiteClock(null)
+      setBlackClock(null)
+    }
     clearReview()
     setVariation(null)
     setLiveMoveCtx(null)
@@ -1660,6 +1558,15 @@ export function App() {
     botAbortRef.current?.abort()
     setBotActive(false)
     setBotThinking(false)
+    setIsAutoPlaying(false)
+    setFlaggedSide(null)
+    if (activeClockPreset.initialSec > 0) {
+      setWhiteClock(activeClockPreset.initialSec)
+      setBlackClock(activeClockPreset.initialSec)
+    } else {
+      setWhiteClock(null)
+      setBlackClock(null)
+    }
     clearReview()
     setVariation(null)
     setLiveMoveCtx(null)
@@ -1692,6 +1599,15 @@ export function App() {
     botAbortRef.current?.abort()
     setBotActive(false)
     setBotThinking(false)
+    setIsAutoPlaying(false)
+    setFlaggedSide(null)
+    if (activeClockPreset.initialSec > 0) {
+      setWhiteClock(activeClockPreset.initialSec)
+      setBlackClock(activeClockPreset.initialSec)
+    } else {
+      setWhiteClock(null)
+      setBlackClock(null)
+    }
     clearReview()
     const {
       chess: parsed,
@@ -1923,6 +1839,18 @@ export function App() {
     }
   }
 
+  const handleDownloadPgn = () => {
+    if (moves.length === 0) return
+    const pgnText = buildGameAtPly(startFen, moves, moves.length).pgn()
+    const blob = new Blob([pgnText], { type: 'application/x-chess-pgn;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `justchess-${new Date().toISOString().slice(0, 10)}.pgn`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
   const playUciMoveIfValid = (uci: string | null, atPly?: number) => {
     const parsed = parseUciMove(uci)
     if (!parsed) return
@@ -2097,6 +2025,7 @@ export function App() {
                     ? material.whiteAdvantage
                     : material.blackAdvantage
                 }
+                clockSeconds={topColor === 'w' ? whiteClock : blackClock}
               />
             </div>
           </div>
@@ -2177,6 +2106,7 @@ export function App() {
                     ? material.whiteAdvantage
                     : material.blackAdvantage
                 }
+                clockSeconds={bottomColor === 'w' ? whiteClock : blackClock}
               />
             </div>
           </div>
@@ -2423,166 +2353,52 @@ export function App() {
             </button>
           </div>
 
-          {/* TAB: ĐẤU BOT (Play vs Maia / Stockfish Bot) */}
+          {/* TAB: ĐẤU BOT (Play vs Maia / Stockfish Bot + Chess Clock) */}
           {sidebarTab === 'bot' && (
-            <div className="flex flex-1 flex-col gap-3.5 overflow-y-auto p-4">
-              {/* Choose side */}
-              <div className="rounded-xl bg-[#1f1d1a] p-3 ring-1 ring-white/[0.06]">
-                <div className="mb-2 text-[11px] font-semibold tracking-wider text-stone-400 uppercase">
-                  {isEn ? 'Choose Your Side' : 'Chọn phe của bạn'}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPlayerSide('w')}
-                    className={[
-                      'rounded-lg py-2 text-xs font-bold transition',
-                      playerSide === 'w'
-                        ? 'bg-stone-100 text-[#161512] shadow-sm'
-                        : 'bg-[#2a2824] text-stone-300 hover:bg-[#34312d]',
-                    ].join(' ')}
-                  >
-                    {isEn ? '♔ Play White' : '♔ Cầm Trắng (Đi trước)'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPlayerSide('b')}
-                    className={[
-                      'rounded-lg py-2 text-xs font-bold transition',
-                      playerSide === 'b'
-                        ? 'bg-[#3d3a36] text-white ring-1 ring-[#81b64c]'
-                        : 'bg-[#2a2824] text-stone-300 hover:bg-[#34312d]',
-                    ].join(' ')}
-                  >
-                    {isEn ? '♚ Play Black' : '♚ Cầm Đen (Đi sau)'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Maia Human-like Bots */}
-              <div className="rounded-xl bg-[#1f1d1a] p-3 ring-1 ring-white/[0.06]">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold tracking-wider text-fuchsia-300 uppercase">
-                    {isEn
-                      ? 'Maia Chess (Human-like AI)'
-                      : 'Maia Chess (Đánh như người thật)'}
-                  </span>
-                  {maiaStatus !== 'ready' && (
-                    <span className="text-[10px] text-stone-400">
-                      {maiaStatus === 'downloading'
-                        ? `${isEn ? 'Downloading' : 'Đang tải'} ${maiaProgress}%`
-                        : maiaStatus === 'loading'
-                          ? isEn
-                            ? 'Loading...'
-                            : 'Đang nạp...'
-                          : isEn
-                            ? '43MB download'
-                            : 'Cần tải 43MB'}
-                    </span>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {BOT_PRESETS.filter((b) => b.engine === 'maia').map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => setBotPresetId(b.id)}
-                      className={[
-                        'flex items-center justify-between rounded-lg px-2.5 py-2 text-left transition',
-                        botPresetId === b.id
-                          ? 'bg-fuchsia-600/25 text-white ring-1 ring-fuchsia-500'
-                          : 'bg-[#2a2824] text-stone-300 hover:bg-[#34312d]',
-                      ].join(' ')}
-                    >
-                      <span className="text-xs font-bold">{b.name}</span>
-                      <span className="font-mono text-[10px] text-fuchsia-300">
-                        {b.eloLabel}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Stockfish 19 Bots */}
-              <div className="rounded-xl bg-[#1f1d1a] p-3 ring-1 ring-white/[0.06]">
-                <div className="mb-2 text-[11px] font-semibold tracking-wider text-[#a3d160] uppercase">
-                  {isEn
-                    ? 'Stockfish 19 (All Elo Levels)'
-                    : 'Stockfish 19 (Đa cấp độ Elo)'}
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  {BOT_PRESETS.filter((b) => b.engine === 'stockfish').map(
-                    (b) => (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => setBotPresetId(b.id)}
-                        className={[
-                          'flex items-center justify-between rounded-lg px-3 py-2 text-left transition',
-                          botPresetId === b.id
-                            ? 'bg-[#81b64c]/22 text-white ring-1 ring-[#81b64c]'
-                            : 'bg-[#2a2824] text-stone-300 hover:bg-[#34312d]',
-                        ].join(' ')}
-                      >
-                        <div>
-                          <div className="text-xs font-bold">{b.name}</div>
-                          <div className="text-[10px] text-stone-400">
-                            {b.desc}
-                          </div>
-                        </div>
-                        <span className="rounded bg-black/25 px-2 py-0.5 font-mono text-[11px] font-bold text-[#a3d160]">
-                          {b.eloLabel}
-                        </span>
-                      </button>
-                    ),
-                  )}
-                </div>
-              </div>
-
-              {/* Action CTA */}
-              <div className="mt-auto flex flex-col gap-2">
-                {activeBotPreset.engine === 'maia' && maiaStatus !== 'ready' ? (
-                  <button
-                    type="button"
-                    onClick={triggerMaiaDownload}
-                    disabled={
-                      maiaStatus === 'downloading' || maiaStatus === 'loading'
-                    }
-                    className="w-full rounded-xl bg-fuchsia-600 py-2.5 text-xs font-bold text-white shadow-md transition hover:bg-fuchsia-500 disabled:opacity-50"
-                  >
-                    {maiaStatus === 'downloading'
-                      ? `Đang tải model Maia-3 (${maiaProgress}%)...`
-                      : maiaStatus === 'loading'
-                        ? 'Đang nạp Maia-3...'
-                        : '⬇ Tải Maia-3 để đấu với Bot Maia'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => startBotMatch(botPresetId, playerSide)}
-                    className="w-full rounded-xl bg-[#81b64c] py-2.5 text-xs font-bold text-[#161512] shadow-md transition hover:bg-[#95c75d]"
-                  >
-                    ▶ Bắt đầu đấu với {activeBotPreset.name} (
-                    {activeBotPreset.eloLabel})
-                  </button>
-                )}
-
-                {botActive && (
-                  <button
-                    type="button"
-                    onClick={stopBotMatch}
-                    className="w-full rounded-xl bg-[#34312d] py-2 text-xs font-semibold text-stone-200 transition hover:bg-[#423f3a]"
-                  >
-                    ⏹ Dừng chế độ đấu Bot
-                  </button>
-                )}
-              </div>
-            </div>
+            <BotTabPanel
+              lang={lang}
+              playerSide={playerSide}
+              botPresetId={botPresetId}
+              activeBotPreset={activeBotPreset}
+              botActive={botActive}
+              clockPresetId={clockPresetId}
+              maiaStatus={maiaStatus}
+              maiaProgress={maiaProgress}
+              onSelectSide={setPlayerSide}
+              onSelectPreset={setBotPresetId}
+              onSelectClockPreset={(id) => {
+                setClockPresetId(id)
+                const preset = CLOCK_PRESETS.find((p) => p.id === id)
+                if (preset && preset.initialSec > 0) {
+                  setWhiteClock(preset.initialSec)
+                  setBlackClock(preset.initialSec)
+                  setFlaggedSide(null)
+                } else {
+                  setWhiteClock(null)
+                  setBlackClock(null)
+                  setFlaggedSide(null)
+                }
+              }}
+              onTriggerMaiaDownload={triggerMaiaDownload}
+              onStartBotMatch={startBotMatch}
+              onStopBotMatch={stopBotMatch}
+            />
           )}
 
-          {/* TAB 1: VÁN ĐẤU (Clean Move List + Live Move Feedback + Quick Review CTA) */}
+          {/* TAB 1: VÁN ĐẤU (Clean Move List + Opening Badge + Live Move Feedback + Quick Review CTA) */}
           {sidebarTab === 'game' && (
             <div className="flex min-h-0 flex-1 flex-col">
+              {/* Detected ECO Opening Name Strip */}
+              {detectedOpening && (
+                <div className="flex items-center gap-2 border-b border-white/[0.06] bg-[#1f1d1a] px-4 py-1.5 text-xs">
+                  <span className="shrink-0 rounded bg-[#81b64c]/18 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#a3d160]">
+                    {detectedOpening.eco}
+                  </span>
+                  <span className="truncate font-medium text-stone-300">
+                    {detectedOpening.name}
+                  </span>
+                </div>
+              )}
               {/* Live instant feedback strip for the move just played */}
               {liveMoveCtx && liveMoveVerdict && (
                 <div
@@ -3078,620 +2894,150 @@ export function App() {
 
           {/* TAB 3: ĐA ENGINE (Dedicated Spacious Analysis Lab) */}
           {sidebarTab === 'engine' && (
-            <div className="flex flex-1 flex-col gap-3.5 overflow-y-auto p-4">
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#1f1d1a] px-3.5 py-2.5 ring-1 ring-white/[0.06]">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={[
-                      'h-2.5 w-2.5 rounded-full',
-                      !engineEnabled
-                        ? 'bg-stone-600'
-                        : sfEvaluation.error && needsStockfish
-                          ? 'bg-red-500'
-                          : sfEvaluation.isSearching && needsStockfish
-                            ? 'animate-pulse bg-amber-400'
-                            : 'bg-[#81b64c]',
-                    ].join(' ')}
-                  />
-                  <span className="text-xs font-bold text-stone-100">
-                    {isEn ? 'Engine Status' : 'Trạng thái Engine'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {engineEnabled && (
-                    <button
-                      type="button"
-                      onClick={() => setShowBestMoveArrow((prev) => !prev)}
-                      className={[
-                        'rounded-md px-2.5 py-1 text-xs font-semibold transition',
-                        showBestMoveArrow
-                          ? 'bg-[#81b64c]/20 text-[#b4e07c]'
-                          : 'bg-[#302e2b] text-stone-400 hover:text-stone-200',
-                      ].join(' ')}
-                    >
-                      {isEn ? '↗ Arrows' : '↗ Mũi tên'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setEngineEnabled((prev) => !prev)}
-                    className={[
-                      'rounded-md px-3 py-1 text-xs font-bold transition',
-                      engineEnabled
-                        ? 'bg-[#81b64c] text-[#161512]'
-                        : 'bg-[#302e2b] text-stone-300 hover:bg-[#3d3a36]',
-                    ].join(' ')}
-                  >
-                    {engineEnabled
-                      ? isEn
-                        ? 'On'
-                        : 'Đang bật'
-                      : isEn
-                        ? 'Off'
-                        : 'Đang tắt'}
-                  </button>
-                </div>
-              </div>
-
-              {engineEnabled && (
-                <>
-                  {/* Engine Mode Cards */}
-                  <div className="grid grid-cols-2 gap-2">
-                    {ENGINE_MODES.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setEngineMode(m.id)}
-                        className={[
-                          'flex flex-col items-start rounded-xl px-3 py-2 text-left transition',
-                          engineMode === m.id
-                            ? 'bg-[#34312d] text-white shadow-sm ring-1 ring-[#81b64c]/60'
-                            : 'bg-[#1f1d1a] text-stone-300 ring-1 ring-white/[0.05] hover:bg-[#2c2a26]',
-                        ].join(' ')}
-                      >
-                        <span className="text-xs font-bold">{m.label}</span>
-                        <span className="mt-0.5 text-[10px] text-stone-400">
-                          {m.desc}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Engine Output Area */}
-                  <div className="flex flex-col gap-2 rounded-xl bg-[#1f1d1a] p-3 ring-1 ring-white/[0.06]">
-                    {sfEvaluation.error && needsStockfish ? (
-                      <span className="text-xs text-red-400">
-                        {sfEvaluation.error}
-                      </span>
-                    ) : isGameOver ? (
-                      <span className="text-xs text-stone-400">
-                        Ván đấu đã kết thúc.
-                      </span>
-                    ) : (
-                      <>
-                        {/* Stockfish 19 MultiPV lines */}
-                        {engineMode === 'stockfish' && (
-                          <div className="flex flex-col gap-2">
-                            {/* NNUE Flavor Switcher: Lite (1.7MB) vs Full NNUE (94.5MB, on-demand) */}
-                            <div className="rounded-lg bg-[#262421] p-2.5 ring-1 ring-white/[0.06]">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-semibold text-stone-300">
-                                  {isEn
-                                    ? 'Stockfish 19 NNUE:'
-                                    : 'Phiên bản NNUE:'}
-                                </span>
-                                <div className="flex gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => setSfFlavor('lite')}
-                                    className={[
-                                      'rounded px-2 py-0.5 text-[11px] font-bold transition',
-                                      sfFlavor === 'lite'
-                                        ? 'bg-[#81b64c] text-[#161512]'
-                                        : 'bg-[#1a1917] text-stone-400 hover:text-stone-200',
-                                    ].join(' ')}
-                                  >
-                                    Lite (1.7MB)
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (sfFullStatus === 'ready') {
-                                        setSfFlavor('full')
-                                      } else {
-                                        void triggerFullStockfishDownload()
-                                      }
-                                    }}
-                                    disabled={sfFullStatus === 'downloading'}
-                                    className={[
-                                      'rounded px-2 py-0.5 text-[11px] font-bold transition disabled:opacity-60',
-                                      sfFlavor === 'full'
-                                        ? 'bg-amber-400 text-[#161512]'
-                                        : 'bg-[#1a1917] text-amber-300 hover:bg-[#2f2d29]',
-                                    ].join(' ')}
-                                  >
-                                    {sfFullStatus === 'ready'
-                                      ? 'Full NNUE ★'
-                                      : sfFullStatus === 'downloading'
-                                        ? `${sfFullProgress}%`
-                                        : 'Full (94.5MB)'}
-                                  </button>
-                                </div>
-                              </div>
-
-                              {sfFullStatus === 'idle' && (
-                                <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-stone-400">
-                                  <span>
-                                    {isEn
-                                      ? 'Download Full Big NNUE (~3600+ Elo, cached once).'
-                                      : 'Tải Full Big NNUE (~3600+ Elo, lưu cache 1 lần).'}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void triggerFullStockfishDownload()
-                                    }
-                                    className="shrink-0 rounded bg-amber-500/20 px-2 py-1 font-bold text-amber-300 transition hover:bg-amber-500/30"
-                                  >
-                                    {isEn ? '⬇ Download' : '⬇ Tải ngay'}
-                                  </button>
-                                </div>
-                              )}
-
-                              {sfFullStatus === 'downloading' && (
-                                <div className="mt-2 flex flex-col gap-1">
-                                  <div className="flex justify-between text-[10px] text-stone-300">
-                                    <span>
-                                      {isEn
-                                        ? 'Downloading Stockfish 19 Full NNUE (94.5 MB)...'
-                                        : 'Đang tải Stockfish 19 Full NNUE (94.5 MB)...'}
-                                    </span>
-                                    <span className="font-mono font-bold text-amber-300">
-                                      {sfFullProgress}%
-                                    </span>
-                                  </div>
-                                  <div className="h-1.5 overflow-hidden rounded-full bg-[#1a1917]">
-                                    <div
-                                      className="h-full bg-amber-400 transition-[width] duration-150"
-                                      style={{ width: `${sfFullProgress}%` }}
-                                    />
-                                  </div>
-                                </div>
-                              )}
-
-                              {sfFullStatus === 'error' && (
-                                <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-red-300">
-                                  <span className="truncate">
-                                    {sfFullError ?? 'Download failed'}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void triggerFullStockfishDownload()
-                                    }
-                                    className="shrink-0 rounded bg-red-500/20 px-2 py-0.5 font-semibold text-red-200 hover:bg-red-500/30"
-                                  >
-                                    {isEn ? 'Retry' : 'Thử lại'}
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="mb-0.5 flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-stone-400">
-                                {isEn
-                                  ? 'Search Depth (Hash 64MB):'
-                                  : 'Độ sâu tính toán (Hash 64MB):'}
-                              </span>
-                              <div className="flex gap-1">
-                                {([12, 15, 18, 20] as const).map((d) => (
-                                  <button
-                                    key={d}
-                                    type="button"
-                                    onClick={() => setEngineDepth(d)}
-                                    className={[
-                                      'rounded px-2 py-0.5 font-mono text-[11px] font-bold transition',
-                                      engineDepth === d
-                                        ? 'bg-[#81b64c] text-[#161512]'
-                                        : 'bg-[#2a2824] text-stone-400 hover:text-stone-200',
-                                    ].join(' ')}
-                                  >
-                                    d{d}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                            {sfEvaluation.lines.length === 0 ? (
-                              <span className="text-xs text-stone-400">
-                                {sfEvaluation.isReady
-                                  ? 'Stockfish 19 đang tính toán...'
-                                  : 'Đang tải Stockfish WASM...'}
-                              </span>
-                            ) : (
-                              sfEvaluation.lines.map((line) => (
-                                <button
-                                  key={line.multipv}
-                                  type="button"
-                                  onClick={() =>
-                                    playUciMoveIfValid(line.pv[0] ?? null)
-                                  }
-                                  title="Nhấp để đi nước đầu tiên của nhánh này"
-                                  className="flex items-center gap-2.5 rounded-lg bg-[#2a2824] px-2.5 py-2 text-left transition hover:bg-[#36332e]"
-                                >
-                                  <span className="w-12 shrink-0 rounded bg-[#1a1917] py-1 text-center font-mono text-xs font-bold text-[#a3d160]">
-                                    {formatEvaluationScore(line)}
-                                  </span>
-                                  <span className="truncate font-mono text-xs text-stone-200">
-                                    {uciLineToSan(fen, line.pv, 5)}
-                                  </span>
-                                  <span className="ml-auto shrink-0 font-mono text-[10px] text-stone-500">
-                                    d{line.depth}
-                                  </span>
-                                </button>
-                              ))
-                            )}
-                          </div>
-                        )}
-
-                        {/* Lichess Cloud Eval */}
-                        {engineMode === 'cloud' && (
-                          <div className="flex flex-col gap-1.5">
-                            {isCloudLoading ? (
-                              <span className="text-xs text-stone-400">
-                                Đang tra cứu Lichess Cloud Eval...
-                              </span>
-                            ) : cloudError ? (
-                              <span className="text-xs text-red-400">
-                                {cloudError}
-                              </span>
-                            ) : !activeCloudResult ? (
-                              <div className="text-xs leading-relaxed text-stone-400">
-                                Thế cờ này chưa có trong bộ nhớ Cloud của
-                                Lichess. Chuyển sang{' '}
-                                <button
-                                  type="button"
-                                  onClick={() => setEngineMode('stockfish')}
-                                  className="font-semibold text-[#a3d160] underline"
-                                >
-                                  Stockfish 19
-                                </button>{' '}
-                                để phân tích cục bộ.
-                              </div>
-                            ) : (
-                              <>
-                                <div className="flex items-center justify-between text-[11px] text-stone-400">
-                                  <span>
-                                    Lichess Cloud • Depth{' '}
-                                    <strong className="text-cyan-400">
-                                      {activeCloudResult.depth}
-                                    </strong>
-                                  </span>
-                                  <span className="font-mono">
-                                    {Math.round(
-                                      activeCloudResult.knodes / 1000,
-                                    )}
-                                    M nodes
-                                  </span>
-                                </div>
-                                {activeCloudResult.lines.map((line, idx) => (
-                                  <button
-                                    key={idx}
-                                    type="button"
-                                    onClick={() =>
-                                      playUciMoveIfValid(line.moves[0] ?? null)
-                                    }
-                                    className="flex items-center gap-2.5 rounded-lg bg-[#2a2824] px-2.5 py-2 text-left transition hover:bg-[#36332e]"
-                                  >
-                                    <span className="w-12 shrink-0 rounded bg-[#1a1917] py-1 text-center font-mono text-xs font-bold text-cyan-400">
-                                      {formatEvaluationScore(line)}
-                                    </span>
-                                    <span className="truncate font-mono text-xs text-stone-200">
-                                      {uciLineToSan(fen, line.moves, 5)}
-                                    </span>
-                                  </button>
-                                ))}
-                              </>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Maia Chess (Maia-3 ONNX Human-like AI) */}
-                        {engineMode === 'maia' && (
-                          <div className="flex flex-col gap-2.5">
-                            {/* Elo level selector */}
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-stone-400">
-                                Mức Elo người thật:
-                              </span>
-                              <div className="flex gap-1">
-                                {MAIA_ELO_LEVELS.map((lvl) => (
-                                  <button
-                                    key={lvl}
-                                    type="button"
-                                    onClick={() => setMaiaElo(lvl)}
-                                    className={[
-                                      'rounded px-1.5 py-0.5 font-mono text-[11px] font-bold transition',
-                                      maiaElo === lvl
-                                        ? 'bg-fuchsia-600 text-white'
-                                        : 'bg-[#2a2824] text-stone-400 hover:text-stone-200',
-                                    ].join(' ')}
-                                  >
-                                    {lvl}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            {maiaStatus === 'idle' && (
-                              <div className="rounded-lg bg-[#2a2824] p-3 text-center">
-                                <p className="text-xs leading-relaxed text-stone-300">
-                                  <strong>Maia-3 ONNX</strong> (~43 MB) chạy trực
-                                  tiếp trên trình duyệt và tự lưu cache để dùng
-                                  lâu dài.
-                                </p>
-                                <button
-                                  type="button"
-                                  onClick={triggerMaiaDownload}
-                                  className="mt-2.5 rounded-lg bg-fuchsia-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-fuchsia-500"
-                                >
-                                  ⬇ Tải model Maia-3 (1 lần duy nhất)
-                                </button>
-                              </div>
-                            )}
-
-                            {maiaStatus === 'downloading' && (
-                              <div className="flex flex-col gap-1.5 rounded-lg bg-[#2a2824] p-3">
-                                <div className="flex justify-between text-xs text-stone-200">
-                                  <span>Đang tải Maia-3 ONNX...</span>
-                                  <span className="font-mono font-bold text-fuchsia-400">
-                                    {maiaProgress}%
-                                  </span>
-                                </div>
-                                <div className="h-2 overflow-hidden rounded-full bg-[#1a1917]">
-                                  <div
-                                    className="h-full bg-fuchsia-500 transition-[width] duration-200"
-                                    style={{ width: `${maiaProgress}%` }}
-                                  />
-                                </div>
-                              </div>
-                            )}
-
-                            {maiaStatus === 'loading' && (
-                              <span className="text-xs text-stone-400">
-                                Đang nạp Maia-3 vào ONNX Runtime Web...
-                              </span>
-                            )}
-
-                            {maiaStatus === 'error' && (
-                              <div className="rounded-lg bg-red-500/10 p-2.5 text-xs text-red-300">
-                                <p>{maiaError ?? 'Không thể tải Maia-3.'}</p>
-                                <button
-                                  type="button"
-                                  onClick={triggerMaiaDownload}
-                                  className="mt-1.5 rounded bg-red-500/20 px-2.5 py-1 text-[11px] font-semibold text-red-200 hover:bg-red-500/30"
-                                >
-                                  Thử lại
-                                </button>
-                              </div>
-                            )}
-
-                            {maiaStatus === 'ready' &&
-                              (activeMaiaResult ? (
-                                <div className="flex flex-col gap-1.5">
-                                  <div className="flex items-center justify-between text-[11px] text-stone-400">
-                                    <span>
-                                      Dự đoán nước đi mức{' '}
-                                      <strong className="text-fuchsia-400">
-                                        Maia {maiaElo}
-                                      </strong>
-                                    </span>
-                                    <span className="font-mono">
-                                      Trắng{' '}
-                                      {Math.round(
-                                        activeMaiaResult.whiteWinPercent,
-                                      )}
-                                      %
-                                    </span>
-                                  </div>
-                                  {activeMaiaResult.topMoves.map((m) => (
-                                    <button
-                                      key={m.uci}
-                                      type="button"
-                                      onClick={() => playUciMoveIfValid(m.uci)}
-                                      className="flex items-center gap-2.5 rounded-lg bg-[#2a2824] px-2.5 py-1.5 text-left transition hover:bg-[#36332e]"
-                                    >
-                                      <span className="w-12 shrink-0 font-mono text-xs font-bold text-white">
-                                        {m.san}
-                                      </span>
-                                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#1a1917]">
-                                        <div
-                                          className="h-full rounded-full bg-fuchsia-500"
-                                          style={{
-                                            width: `${Math.max(4, Math.round(m.probability * 100))}%`,
-                                          }}
-                                        />
-                                      </div>
-                                      <span className="w-10 shrink-0 text-right font-mono text-[11px] font-semibold text-fuchsia-300">
-                                        {Math.round(m.probability * 100)}%
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="text-xs text-stone-400">
-                                  Maia {maiaElo} đang suy luận...
-                                </span>
-                              ))}
-                          </div>
-                        )}
-
-                        {/* Compare Stockfish 19 vs Maia Chess */}
-                        {engineMode === 'compare' && (
-                          <div className="flex flex-col gap-2">
-                            <div className="flex items-center justify-between gap-2 rounded-lg bg-[#2a2824] px-3 py-2">
-                              <div className="flex items-center gap-2">
-                                <span className="h-3 w-3 rounded-full bg-green-600" />
-                                <span className="text-xs font-semibold text-stone-100">
-                                  Stockfish 19
-                                </span>
-                                <span className="font-mono text-[11px] text-stone-500">
-                                  d{sfEvaluation.depth}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-xs font-bold text-[#a3d160]">
-                                  {formatEvaluationScore(sfEvaluation)}
-                                </span>
-                                {sfEvaluation.bestMove && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      playUciMoveIfValid(sfEvaluation.bestMove)
-                                    }
-                                    className="rounded bg-[#34312d] px-2 py-0.5 font-mono text-xs font-semibold text-stone-100 hover:bg-[#423f3a]"
-                                  >
-                                    {uciLineToSan(
-                                      fen,
-                                      [sfEvaluation.bestMove],
-                                      1,
-                                    )}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 rounded-lg bg-[#2a2824] px-3 py-2">
-                              <div className="flex items-center gap-2">
-                                <span className="h-3 w-3 rounded-full bg-fuchsia-600" />
-                                <span className="text-xs font-semibold text-stone-100">
-                                  Maia {maiaElo}
-                                </span>
-                              </div>
-                              {maiaStatus === 'ready' ? (
-                                <div className="flex items-center gap-2">
-                                  <span className="font-mono text-xs font-bold text-fuchsia-300">
-                                    {activeMaiaResult
-                                      ? `${Math.round(activeMaiaResult.whiteWinPercent)}% W`
-                                      : '...'}
-                                  </span>
-                                  {activeMaiaResult?.topMoves[0] && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        playUciMoveIfValid(
-                                          activeMaiaResult.bestMove,
-                                        )
-                                      }
-                                      className="rounded bg-[#34312d] px-2 py-0.5 font-mono text-xs font-semibold text-stone-100 hover:bg-[#423f3a]"
-                                    >
-                                      {activeMaiaResult.topMoves[0].san} (
-                                      {Math.round(
-                                        activeMaiaResult.topMoves[0]
-                                          .probability * 100,
-                                      )}
-                                      %)
-                                    </button>
-                                  )}
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={triggerMaiaDownload}
-                                  disabled={
-                                    maiaStatus === 'downloading' ||
-                                    maiaStatus === 'loading'
-                                  }
-                                  className="rounded bg-fuchsia-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-fuchsia-500 disabled:opacity-50"
-                                >
-                                  {maiaStatus === 'downloading'
-                                    ? `Đang tải ${maiaProgress}%`
-                                    : maiaStatus === 'loading'
-                                      ? 'Đang nạp...'
-                                      : 'Tải Maia-3'}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  {/* Transparent technical note for native/GPU engines */}
-                  <div className="rounded-xl bg-[#1f1d1a]/70 p-3 text-[11px] leading-relaxed text-stone-400 ring-1 ring-white/[0.04]">
-                    <span className="font-semibold text-stone-300">
-                      Về Lc0, Berserk, Ethereal &amp; Komodo:
-                    </span>{' '}
-                    Các engine này cần GPU (Lc0) hoặc binary native C/C++ trên
-                    server (chưa có gói WASM nhẹ chạy trực tiếp trên trình duyệt
-                    tĩnh). Hiện web chạy trực tiếp{' '}
-                    <strong className="text-stone-200">Stockfish 19 WASM</strong>{' '}
-                    và <strong className="text-stone-200">Maia-3 ONNX</strong>{' '}
-                    ngay trên máy bạn.
-                  </div>
-                </>
-              )}
-            </div>
+            <EngineTabPanel
+              lang={lang}
+              fen={fen}
+              isGameOver={isGameOver}
+              engineEnabled={engineEnabled}
+              engineMode={engineMode}
+              engineDepth={engineDepth}
+              sfFlavor={sfFlavor}
+              sfFullStatus={sfFullStatus}
+              sfFullProgress={sfFullProgress}
+              sfFullError={sfFullError}
+              showBestMoveArrow={showBestMoveArrow}
+              needsStockfish={needsStockfish}
+              sfEvaluation={sfEvaluation}
+              activeCloudResult={activeCloudResult}
+              isCloudLoading={isCloudLoading}
+              cloudError={cloudError}
+              maiaElo={maiaElo}
+              maiaStatus={maiaStatus}
+              maiaProgress={maiaProgress}
+              maiaError={maiaError}
+              activeMaiaResult={activeMaiaResult}
+              onToggleEngine={() => setEngineEnabled((prev) => !prev)}
+              onToggleArrow={() => setShowBestMoveArrow((prev) => !prev)}
+              onSelectEngineMode={setEngineMode}
+              onSelectEngineDepth={setEngineDepth}
+              onSelectSfFlavor={setSfFlavor}
+              onTriggerFullStockfishDownload={() =>
+                void triggerFullStockfishDownload()
+              }
+              onSelectMaiaElo={setMaiaElo}
+              onTriggerMaiaDownload={triggerMaiaDownload}
+              onPlayUciMove={(uci) => playUciMoveIfValid(uci)}
+            />
           )}
 
-          {/* Large, Easy-to-Click Replay Navigation Bar */}
-          <div className="grid grid-cols-4 gap-1.5 border-t border-white/[0.07] bg-[#1e1c1a] px-3.5 py-2.5">
+          {/* Large, Easy-to-Click Replay Navigation Bar with Auto-Play */}
+          <div className="grid grid-cols-5 gap-1.5 border-t border-white/[0.07] bg-[#1e1c1a] px-3.5 py-2.5">
             <button
               type="button"
-              onClick={stepStart}
+              onClick={() => {
+                setIsAutoPlaying(false)
+                stepStart()
+              }}
               disabled={!variation && viewIndex === 0}
               title={
                 variation
-                  ? 'Quay lại điểm rẽ nhánh (↑ hoặc Home)'
-                  : 'Về đầu ván (↑ hoặc Home)'
+                  ? isEn
+                    ? 'Back to branch (↑ / Home)'
+                    : 'Quay lại điểm rẽ nhánh (↑ hoặc Home)'
+                  : isEn
+                    ? 'Start of game (↑ / Home)'
+                    : 'Về đầu ván (↑ hoặc Home)'
               }
-              aria-label="Về đầu ván"
+              aria-label={isEn ? 'First move' : 'Về đầu ván'}
               className="flex items-center justify-center rounded-xl bg-[#2d2b27] py-2.5 text-stone-100 transition hover:bg-[#3d3a36] disabled:opacity-35"
             >
               <FirstMoveIcon className="h-5 w-5" />
             </button>
             <button
               type="button"
-              onClick={stepPrev}
+              onClick={() => {
+                setIsAutoPlaying(false)
+                stepPrev()
+              }}
               disabled={!variation && viewIndex === 0}
-              title="Nước trước (←)"
-              aria-label="Nước trước"
+              title={isEn ? 'Previous move (←)' : 'Nước trước (←)'}
+              aria-label={isEn ? 'Previous move' : 'Nước trước'}
               className="flex items-center justify-center rounded-xl bg-[#2d2b27] py-2.5 text-stone-100 transition hover:bg-[#3d3a36] disabled:opacity-35"
             >
               <PrevMoveIcon className="h-5 w-5" />
             </button>
             <button
               type="button"
-              onClick={stepNext}
+              onClick={() => {
+                if (isAutoPlaying) {
+                  setIsAutoPlaying(false)
+                } else {
+                  setVariation(null)
+                  if (viewIndex >= moves.length) setViewIndex(0)
+                  setIsAutoPlaying(true)
+                }
+              }}
+              disabled={moves.length === 0}
+              title={
+                isAutoPlaying
+                  ? isEn
+                    ? 'Pause replay'
+                    : 'Tạm dừng tự phát'
+                  : isEn
+                    ? 'Auto-play game'
+                    : 'Tự động phát lại ván đấu'
+              }
+              aria-label={isAutoPlaying ? 'Pause' : 'Play'}
+              className={[
+                'flex items-center justify-center rounded-xl py-2.5 transition disabled:opacity-35',
+                isAutoPlaying
+                  ? 'bg-[#81b64c] text-[#161512] shadow-xs hover:bg-[#95c75d]'
+                  : 'bg-[#2d2b27] text-stone-100 hover:bg-[#3d3a36]',
+              ].join(' ')}
+            >
+              {isAutoPlaying ? (
+                <PauseIcon className="h-5 w-5" />
+              ) : (
+                <PlayIcon className="h-5 w-5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsAutoPlaying(false)
+                stepNext()
+              }}
               disabled={
                 variation
                   ? variation.cursor >= variation.moves.length
                   : viewIndex >= moves.length
               }
-              title="Nước sau (→)"
-              aria-label="Nước sau"
+              title={isEn ? 'Next move (→)' : 'Nước sau (→)'}
+              aria-label={isEn ? 'Next move' : 'Nước sau'}
               className="flex items-center justify-center rounded-xl bg-[#2d2b27] py-2.5 text-stone-100 transition hover:bg-[#3d3a36] disabled:opacity-35"
             >
               <NextMoveIcon className="h-5 w-5" />
             </button>
             <button
               type="button"
-              onClick={stepEnd}
+              onClick={() => {
+                setIsAutoPlaying(false)
+                stepEnd()
+              }}
               disabled={
                 variation
                   ? variation.cursor >= variation.moves.length
                   : viewIndex >= moves.length
               }
-              title="Về nước cuối (↓ hoặc End)"
-              aria-label="Về nước cuối"
+              title={isEn ? 'Last move (↓ / End)' : 'Về nước cuối (↓ hoặc End)'}
+              aria-label={isEn ? 'Last move' : 'Về nước cuối'}
               className="flex items-center justify-center rounded-xl bg-[#2d2b27] py-2.5 text-stone-100 transition hover:bg-[#3d3a36] disabled:opacity-35"
             >
               <LastMoveIcon className="h-5 w-5" />
             </button>
           </div>
 
-          {/* Primary Action Controls & Clean Copy Row */}
+          {/* Primary Action Controls & Clean Copy/Export Row */}
           <div className="border-t border-white/[0.07] bg-[#22201d] p-3.5">
             <div className="grid grid-cols-3 gap-2">
               <button
@@ -3723,22 +3069,20 @@ export function App() {
               </button>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => handleCopy('fen')}
                 title={fen}
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1a1917] py-2 text-xs font-medium text-stone-300 ring-1 ring-white/[0.06] transition hover:bg-[#2c2a26] hover:text-white"
               >
-                <CopyIcon className="h-4 w-4 shrink-0 text-stone-400" />
+                <CopyIcon className="h-3.5 w-3.5 shrink-0 text-stone-400" />
                 <span>
                   {copiedType === 'fen'
                     ? isEn
-                      ? 'FEN Copied ✓'
-                      : 'Đã sao chép FEN ✓'
-                    : isEn
-                      ? 'Copy FEN'
-                      : 'Sao chép FEN'}
+                      ? 'Copied ✓'
+                      : 'Đã chép ✓'
+                    : 'FEN'}
                 </span>
               </button>
               <button
@@ -3747,16 +3091,24 @@ export function App() {
                 disabled={moves.length === 0}
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1a1917] py-2 text-xs font-medium text-stone-300 ring-1 ring-white/[0.06] transition hover:bg-[#2c2a26] hover:text-white disabled:opacity-35"
               >
-                <CopyIcon className="h-4 w-4 shrink-0 text-stone-400" />
+                <CopyIcon className="h-3.5 w-3.5 shrink-0 text-stone-400" />
                 <span>
                   {copiedType === 'pgn'
                     ? isEn
-                      ? 'PGN Copied ✓'
-                      : 'Đã sao chép PGN ✓'
-                    : isEn
-                      ? 'Copy PGN'
-                      : 'Sao chép PGN'}
+                      ? 'Copied ✓'
+                      : 'Đã chép ✓'
+                    : 'PGN'}
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadPgn}
+                disabled={moves.length === 0}
+                title={isEn ? 'Download .pgn file' : 'Tải xuống file .pgn'}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1a1917] py-2 text-xs font-medium text-stone-300 ring-1 ring-white/[0.06] transition hover:bg-[#2c2a26] hover:text-white disabled:opacity-35"
+              >
+                <DownloadIcon className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+                <span>{isEn ? '.PGN' : 'Tải .PGN'}</span>
               </button>
             </div>
           </div>
@@ -3784,17 +3136,19 @@ export function App() {
         )}
       </footer>
 
-      {/* Import Online / PGN / FEN Modal */}
+      {/* Lazy-loaded Import Online / PGN / FEN Modal */}
       {importModalTab !== null && (
-        <ImportModal
-          lang={lang}
-          initialTab={importModalTab}
-          currentFen={fen}
-          onImportFen={handleImportFen}
-          onImportPgn={handleImportPgn}
-          onImportOnlineGame={handleImportOnlineGame}
-          onClose={() => setImportModalTab(null)}
-        />
+        <Suspense fallback={null}>
+          <ImportModal
+            lang={lang}
+            initialTab={importModalTab}
+            currentFen={fen}
+            onImportFen={handleImportFen}
+            onImportPgn={handleImportPgn}
+            onImportOnlineGame={handleImportOnlineGame}
+            onClose={() => setImportModalTab(null)}
+          />
+        </Suspense>
       )}
     </div>
   )

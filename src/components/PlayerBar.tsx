@@ -1,4 +1,6 @@
 import type { PieceSymbol } from 'chess.js'
+import { memo } from 'react'
+import { formatClockTime } from '../utils/chessHelpers'
 import type { Language } from '../utils/i18n'
 import { ChessPiece } from './ChessPiece'
 
@@ -13,9 +15,10 @@ interface PlayerBarProps {
   isInCheck: boolean
   capturedPieces: PieceSymbol[]
   materialAdvantage: number
+  clockSeconds?: number | null
 }
 
-export function PlayerBar({
+export const PlayerBar = memo(function PlayerBar({
   lang = 'vi',
   name,
   title,
@@ -26,9 +29,11 @@ export function PlayerBar({
   isInCheck,
   capturedPieces,
   materialAdvantage,
+  clockSeconds = null,
 }: PlayerBarProps) {
   const isEn = lang === 'en'
   const capturedColor: 'w' | 'b' = color === 'w' ? 'b' : 'w'
+  const isLowTime = clockSeconds !== null && clockSeconds <= 15
 
   return (
     <div
@@ -113,28 +118,47 @@ export function PlayerBar({
         </div>
       </div>
 
-      <div
-        className={[
-          'flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all',
-          isTurn
-            ? 'bg-[#81b64c]/20 text-[#b4e07c] ring-1 ring-[#81b64c]/35'
-            : 'bg-white/[0.04] text-stone-500',
-        ].join(' ')}
-      >
-        <span
+      {clockSeconds !== null ? (
+        <div
           className={[
-            'h-2 w-2 rounded-full',
-            isTurn ? 'animate-pulse bg-[#81b64c]' : 'bg-stone-600',
+            'flex shrink-0 items-center justify-center rounded-lg px-3 py-1.5 font-mono text-sm font-black tracking-tight tabular-nums transition-all sm:min-w-[78px] sm:text-base',
+            isLowTime && isTurn
+              ? 'animate-pulse bg-red-600 text-white shadow-md'
+              : isTurn
+                ? color === 'w'
+                  ? 'bg-stone-100 text-[#161512] shadow-sm'
+                  : 'bg-[#81b64c] text-[#161512] shadow-sm'
+                : isLowTime
+                  ? 'bg-red-950/70 text-red-300 ring-1 ring-red-500/30'
+                  : 'bg-[#1a1917] text-stone-400 ring-1 ring-white/[0.07]',
           ].join(' ')}
-        />
-        {isTurn
-          ? isEn
-            ? 'Your turn'
-            : 'Đến lượt'
-          : isEn
-            ? 'Waiting'
-            : 'Đang chờ'}
-      </div>
+        >
+          {formatClockTime(clockSeconds)}
+        </div>
+      ) : (
+        <div
+          className={[
+            'flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all',
+            isTurn
+              ? 'bg-[#81b64c]/20 text-[#b4e07c] ring-1 ring-[#81b64c]/35'
+              : 'bg-white/[0.04] text-stone-500',
+          ].join(' ')}
+        >
+          <span
+            className={[
+              'h-2 w-2 rounded-full',
+              isTurn ? 'animate-pulse bg-[#81b64c]' : 'bg-stone-600',
+            ].join(' ')}
+          />
+          {isTurn
+            ? isEn
+              ? 'Your turn'
+              : 'Đến lượt'
+            : isEn
+              ? 'Waiting'
+              : 'Đang chờ'}
+        </div>
+      )}
     </div>
   )
-}
+})
