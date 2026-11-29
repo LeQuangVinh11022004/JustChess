@@ -41,6 +41,9 @@ import { PlayerBar } from './components/PlayerBar'
 const ImportModal = lazy(() =>
   import('./components/ImportModal').then((m) => ({ default: m.ImportModal })),
 )
+const PuzzleModal = lazy(() =>
+  import('./components/PuzzleModal').then((m) => ({ default: m.PuzzleModal })),
+)
 import {
   BOT_PRESETS,
   getStockfishBotMove,
@@ -217,6 +220,7 @@ export function App() {
   const [pendingPromotion, setPendingPromotion] =
     useState<PendingPromotion | null>(null)
   const [importModalTab, setImportModalTab] = useState<ImportTab | null>(null)
+const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
   const [copiedType, setCopiedType] = useState<'fen' | 'pgn' | null>(null)
   const [lang, setLang] = useState<Language>(getInitialLanguage)
   const isEn = lang === 'en'
@@ -1071,37 +1075,40 @@ export function App() {
   })()
 
   // Build move rows supporting custom starting FEN (including Black to move first)
-  const { startNumber, startsWithBlack } = getInitialMoveInfo(startFen)
-  const moveRows: Array<{
-    moveNumber: number
-    white?: { san: string; ply: number }
-    black?: { san: string; ply: number }
-  }> = []
+  const moveRows = useMemo(() => {
+    const { startNumber, startsWithBlack } = getInitialMoveInfo(startFen)
+    const rows: Array<{
+      moveNumber: number
+      white?: { san: string; ply: number }
+      black?: { san: string; ply: number }
+    }> = []
 
-  let cursor = 0
-  let currentNumber = startNumber
-  if (startsWithBlack && moves.length > 0) {
-    moveRows.push({
-      moveNumber: currentNumber,
-      black: { san: moves[0].san, ply: 1 },
-    })
-    cursor = 1
-    currentNumber += 1
-  }
-  while (cursor < moves.length) {
-    const whiteMove = { san: moves[cursor].san, ply: cursor + 1 }
-    const blackMove =
-      cursor + 1 < moves.length
-        ? { san: moves[cursor + 1].san, ply: cursor + 2 }
-        : undefined
-    moveRows.push({
-      moveNumber: currentNumber,
-      white: whiteMove,
-      black: blackMove,
-    })
-    cursor += 2
-    currentNumber += 1
-  }
+    let cursor = 0
+    let currentNumber = startNumber
+    if (startsWithBlack && moves.length > 0) {
+      rows.push({
+        moveNumber: currentNumber,
+        black: { san: moves[0].san, ply: 1 },
+      })
+      cursor = 1
+      currentNumber += 1
+    }
+    while (cursor < moves.length) {
+      const whiteMove = { san: moves[cursor].san, ply: cursor + 1 }
+      const blackMove =
+        cursor + 1 < moves.length
+          ? { san: moves[cursor + 1].san, ply: cursor + 2 }
+          : undefined
+      rows.push({
+        moveNumber: currentNumber,
+        white: whiteMove,
+        black: blackMove,
+      })
+      cursor += 2
+      currentNumber += 1
+    }
+    return rows
+  }, [startFen, moves])
 
   // Keep active move visible ONLY inside the move list container (never scroll the page/window on mobile)
   useEffect(() => {
@@ -1294,10 +1301,11 @@ export function App() {
     }
   }
 
-  const legalMovesForSelected = selectedSquare
-    ? displayGame.moves({ square: selectedSquare, verbose: true })
-    : []
-  const legalTargets = new Set<Square>(legalMovesForSelected.map((m) => m.to))
+  const legalTargets = useMemo(() => {
+    if (!selectedSquare) return new Set<Square>()
+    const moves = displayGame.moves({ square: selectedSquare, verbose: true })
+    return new Set<Square>(moves.map((m) => m.to))
+  }, [selectedSquare, displayGame])
 
   const commitMove = (
     from: Square,
@@ -1897,6 +1905,15 @@ export function App() {
               <span className="hidden sm:inline">
                 {isEn ? '/ FEN' : '/ Thế cờ'}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPuzzleModalOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg bg-[#2e2c28] px-2.5 py-2 text-xs font-bold text-stone-100 ring-1 ring-white/10 shadow-sm transition hover:bg-[#3d3a36] sm:px-3.5 sm:py-2"
+            >
+              <span className="text-base leading-none">🧩</span>
+              <span>{isEn ? 'Puzzles' : 'Bài tập'}</span>
             </button>
 
             {/* Compact Theme Swatches */}
@@ -3135,6 +3152,17 @@ export function App() {
           </>
         )}
       </footer>
+
+      {/* Lazy-loaded Puzzle Training Modal */}
+      {puzzleModalOpen && (
+        <Suspense fallback={null}>
+          <PuzzleModal
+            lang={lang}
+            theme={theme}
+            onClose={() => setPuzzleModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Lazy-loaded Import Online / PGN / FEN Modal */}
       {importModalTab !== null && (
