@@ -124,6 +124,18 @@ import { parsePgnRobust } from './utils/pgnParser'
 const ENGINE_DEPTH = 15
 
 const SESSION_STORAGE_KEY = 'justchess-session-v1'
+const HISTORY_STORAGE_KEY = 'justchess-history-v1'
+
+interface SavedHistoryItem {
+  id: string
+  savedAt: string
+  name: string
+  startFen: string
+  moves: StoredMove[]
+  players: PlayersState
+  gameMeta: string | null
+  pgnResult: GameOutcome
+}
 
 interface SavedSession {
   startFen: string
@@ -229,6 +241,19 @@ const [compactUI, setCompactUI] = useState<boolean>(() => {
   }
 })
 const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const [historySavedFlash, setHistorySavedFlash] = useState(false)
+  const [gameHistory, setGameHistory] = useState<SavedHistoryItem[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY)
+      if (!raw) return []
+      const parsed = JSON.parse(raw) as SavedHistoryItem[]
+      return Array.isArray(parsed) ? parsed.slice(0, 30) : []
+    } catch {
+      return []
+    }
+  })
   const [copiedType, setCopiedType] = useState<'fen' | 'pgn' | null>(null)
   const [lang, setLang] = useState<Language>(getInitialLanguage)
   const isEn = lang === 'en'
@@ -513,6 +538,38 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
     }
     return map
   }, [reviewResult])
+
+  const moveTimes = useMemo(() => {
+    const parseClock = (c?: string) => {
+      if (!c) return null
+      const m = c.match(/(?:(\d+):)?(\d{1,2}):(\d{2})(?:\.(\d+))?/)
+      if (!m) return null
+      const h = Number(m[1] ?? 0)
+      const min = Number(m[2])
+      const sec = Number(m[3])
+      const frac = m[4] ? Number(`0.${m[4]}`) : 0
+      return h * 3600 + min * 60 + sec + frac
+    }
+    if (moves.length < 2) return [] as Array<{ ply: number; seconds: number; color: 'w' | 'b' }>
+    const times: Array<{ ply: number; seconds: number; color: 'w' | 'b' }> = []
+    let prevW: number | null = null
+    let prevB: number | null = null
+    for (let i = 0; i < moves.length; i++) {
+      const ply = i + 1
+      const color: 'w' | 'b' = i % 2 === 0 ? 'w' : 'b'
+      const cur = parseClock(moves[i].clock)
+      const prev = color === 'w' ? prevW : prevB
+      if (cur !== null && prev !== null) {
+        const spent = Math.max(0, prev - cur)
+        times.push({ ply, seconds: spent, color })
+      }
+      if (cur !== null) {
+        if (color === 'w') prevW = cur
+        else prevB = cur
+      }
+    }
+    return times
+  }, [moves])
 
   const currentReviewMove =
     !variation && viewIndex > 0 ? reviewMoveMap.get(viewIndex) ?? null : null
@@ -1910,13 +1967,75 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
     commitMove(parsed.from, parsed.to, parsed.promotion, targetPly)
   }
 
+  const saveCurrentGameToHistory = () => {
+    if (moves.length === 0) return
+    const item: SavedHistoryItem = {
+      id: `g_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      savedAt: new Date().toISOString(),
+      name:
+        gameMeta ||
+        `${players.white.name} vs ${players.black.name}`,
+      startFen,
+      moves,
+      players,
+      gameMeta,
+      pgnResult,
+    }
+    setGameHistory((prev) => {
+      const next = [item, ...prev].slice(0, 30)
+      try { window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next)) } catch {}
+      return next
+    })
+    setHistorySavedFlash(true)
+    setTimeout(() => setHistorySavedFlash(false), 1500)
+  }
+
+  const loadHistoryItem = (item: SavedHistoryItem) => {
+    clearReview()
+    setVariation(null)
+    setLiveMoveCtx(null)
+    setStartFen(item.startFen)
+    setMoves(item.moves)
+    setViewIndex(item.moves.length)
+    setPlayers(item.players)
+    setGameMeta(item.name)
+    setPgnResult(item.pgnResult)
+    setSelectedSquare(null)
+    setPendingPromotion(null)
+    setShowHistory(false)
+  }
+
+  const deleteHistoryItem = (id: string) => {
+    setGameHistory((prev) => {
+      const next = prev.filter((i) => i.id !== id)
+      try { window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next)) } catch {}
+      return next
+    })
+  }
+
+  const handlePlayFromHere = () => {
+    const currentFen = fen
+    const nextMoves = moves.slice(0, viewIndex)
+    clearReview()
+    setVariation(null)
+    setLiveMoveCtx(null)
+    setStartFen(currentFen === DEFAULT_POSITION ? DEFAULT_POSITION : currentFen)
+    setMoves(nextMoves)
+    setViewIndex(nextMoves.length)
+    setSelectedSquare(null)
+    setPendingPromotion(null)
+    setBotActive(false)
+    setBotThinking(false)
+    setGameMeta(isEn ? 'Position continued' : 'Tiếp tục từ thế cờ')
+  }
+
   const topColor: 'w' | 'b' = orientation === 'w' ? 'b' : 'w'
   const bottomColor: 'w' | 'b' = orientation
   const isReviewingEarlier = viewIndex < moves.length
 
   return (
-    <div className={`flex min-h-screen flex-col bg-[#1a1917] text-stone-200 ${compactUI ? 'compact-ui' : ''}`}>
-      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#141311]/80 backdrop-blur-xl">
+    <div className={`flex min-h-screen flex-col bg-transparent text-stone-200 ${compactUI ? 'compact-ui' : ''}`}>
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#0f1115]/72 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-3 py-2.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#95d154] to-[#6ea83a] text-lg font-black text-[#12110f] shadow-[0_8px_24px_-12px_rgba(129,182,76,0.8)]">
@@ -1955,6 +2074,15 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
             >
               <span className="text-sm leading-none">🧩</span>
               <span className="hidden sm:inline">{isEn ? 'Puzzles' : 'Bài tập'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowHistory(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.05] px-3 py-2 text-xs font-semibold text-stone-200 ring-1 ring-white/[0.08] transition hover:bg-white/[0.09] active:scale-[0.98]"
+            >
+              <span className="text-sm leading-none">🗂</span>
+              <span className="hidden sm:inline">{isEn ? 'History' : 'Lịch sử'}</span>
             </button>
 
             <div className="hidden h-6 w-px bg-white/[0.08] sm:block" />
@@ -2029,6 +2157,15 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
               ].join(' ')}
             >
               {soundEnabled ? <VolumeOnIcon className="h-4 w-4" /> : <VolumeOffIcon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowShortcuts(true)}
+              title={isEn ? 'Keyboard shortcuts' : 'Phím tắt'}
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.04] text-stone-300 ring-1 ring-white/[0.08] transition hover:bg-white/[0.08] hover:text-white"
+            >
+              <span className="text-sm font-bold">?</span>
             </button>
           </div>
         </div>
@@ -2174,7 +2311,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
           </div>
         </section>
 
-        <aside className="mx-auto flex min-h-[520px] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl bg-[#1f1d1a]/95 shadow-[0_20px_60px_-30px_rgba(0,0,0,0.8)] ring-1 ring-white/[0.08] backdrop-blur-sm lg:mx-0 lg:h-[calc(100vh-140px)] lg:max-h-[860px] lg:min-h-[640px] lg:max-w-none">
+        <aside className="mx-auto flex min-h-[520px] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl bg-[#171a20]/88 shadow-[0_20px_60px_-30px_rgba(0,0,0,0.8)] ring-1 ring-white/[0.08] backdrop-blur-sm lg:mx-0 lg:h-[calc(100vh-140px)] lg:max-h-[860px] lg:min-h-[640px] lg:max-w-none">
           <div
             className={[
               'flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3',
@@ -2335,15 +2472,20 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
           {/* TAB 1: VÁN ĐẤU (Clean Move List + Opening Badge + Live Move Feedback + Quick Review CTA) */}
           {sidebarTab === 'game' && (
             <div className="flex min-h-0 flex-1 flex-col">
-              {/* Detected ECO Opening Name Strip */}
-              {detectedOpening && (
-                <div className="flex items-center gap-2 border-b border-white/[0.06] bg-[#1f1d1a] px-4 py-1.5 text-xs">
-                  <span className="shrink-0 rounded bg-[#81b64c]/18 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#a3d160]">
-                    {detectedOpening.eco}
-                  </span>
-                  <span className="truncate font-medium text-stone-300">
-                    {detectedOpening.name}
-                  </span>
+              {(detectedOpening || pgnResult || gameMeta) && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/[0.06] bg-[#151922] px-4 py-2 text-xs">
+                  {detectedOpening && (
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 rounded bg-[#81b64c]/18 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#a3d160]">
+                        {detectedOpening.eco}
+                      </span>
+                      <span className="truncate font-medium text-stone-300">{detectedOpening.name}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2 text-stone-500">
+                    {pgnResult && <span className="font-mono text-stone-300">{pgnResult}</span>}
+                    {moves.length > 0 && <span>{Math.ceil(moves.length / 2)} {isEn ? 'moves' : 'nước'}</span>}
+                  </div>
                 </div>
               )}
               {/* Live instant feedback strip for the move just played */}
@@ -2397,7 +2539,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
 
               {/* Compact 1-line Quick Engine Bar */}
               {engineEnabled && !isGameOver && (
-                <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[#1f1d1a] px-4 py-2 text-xs">
+                <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[#151922] px-4 py-2 text-xs">
                   <div className="flex items-center gap-2">
                     <span className="rounded bg-[#2e2c28] px-2 py-0.5 font-mono text-xs font-bold text-[#a3d160]">
                       {formatEvaluationScore(activeEvalForBar)}
@@ -2421,19 +2563,27 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                 </div>
               )}
 
-              {/* Reviewing earlier ply banner */}
               {isReviewingEarlier && (
-                <div className="flex items-center justify-between border-b border-amber-500/20 bg-amber-500/10 px-4 py-1.5 text-xs text-amber-300">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
                   <span>
-                    Đang xem lại nước {viewIndex}/{moves.length}
+                    {isEn ? `Viewing move ${viewIndex}/${moves.length}` : `Đang xem lại nước ${viewIndex}/${moves.length}`}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => jumpToPly(moves.length)}
-                    className="font-semibold underline hover:text-amber-200"
-                  >
-                    Tới nước cuối
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handlePlayFromHere}
+                      className="rounded-md bg-white/[0.08] px-2 py-1 font-semibold text-stone-100 hover:bg-white/[0.14]"
+                    >
+                      {isEn ? 'Play from here' : 'Chơi từ đây'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => jumpToPly(moves.length)}
+                      className="font-semibold text-amber-300 underline hover:text-amber-200"
+                    >
+                      {isEn ? 'Latest' : 'Mới nhất'}
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -2609,9 +2759,32 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                 )}
               </div>
 
+              {moveTimes.length > 0 && (
+                <div className="border-t border-white/[0.06] bg-black/10 px-4 py-2.5">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">{isEn ? 'Move times' : 'Thời gian nghĩ'}</span>
+                    <span className="text-[10px] text-stone-500">{isEn ? 'per move' : 'mỗi nước'}</span>
+                  </div>
+                  <div className="flex h-16 items-end gap-[2px] overflow-hidden">
+                    {moveTimes.slice(-40).map((t) => {
+                      const max = Math.max(1, ...moveTimes.map((x) => x.seconds))
+                      const h = Math.max(2, (t.seconds / max) * 100)
+                      return (
+                        <div
+                          key={t.ply}
+                          title={`${t.ply}. ${t.seconds.toFixed(1)}s`}
+                          className={`flex-1 rounded-sm ${t.color === 'w' ? 'bg-stone-200/70' : 'bg-[#81b64c]/70'}`}
+                          style={{ height: `${h}%` }}
+                        />
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Quick Game Review banner when game has moves but not yet reviewed */}
               {moves.length >= 2 && !reviewResult && !reviewProgress && (
-                <div className="border-t border-white/[0.06] bg-[#1f1d1a] px-4 py-2.5">
+                <div className="border-t border-white/[0.06] bg-[#151922] px-4 py-2.5">
                   <button
                     type="button"
                     onClick={() => void startGameReview()}
@@ -2740,7 +2913,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                 </div>
 
                 {/* Review Engine Selector before starting */}
-                <div className="w-full max-w-[300px] rounded-xl bg-[#1f1d1a] p-2.5 text-left ring-1 ring-white/[0.06]">
+                <div className="w-full max-w-[300px] rounded-xl bg-[#151922] p-2.5 text-left ring-1 ring-white/[0.06]">
                   <div className="mb-1.5 text-[10px] font-semibold tracking-wider text-stone-400 uppercase">
                     {isEn ? 'Select Review Engine' : 'Chọn Engine chấm điểm'}
                   </div>
@@ -2942,12 +3115,21 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
               </button>
             </div>
 
-            <div className="mt-2 grid grid-cols-3 gap-2">
+            <div className="mt-2 grid grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={saveCurrentGameToHistory}
+                disabled={moves.length === 0}
+                className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200 disabled:opacity-30"
+              >
+                <span>💾</span>
+                <span>{historySavedFlash ? (isEn ? 'Saved' : 'Đã lưu') : (isEn ? 'Save' : 'Lưu')}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => handleCopy('fen')}
                 title={fen}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200"
+                className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200"
               >
                 <CopyIcon className="h-3.5 w-3.5" />
                 <span>{copiedType === 'fen' ? (isEn ? 'Copied' : 'Đã chép') : 'FEN'}</span>
@@ -2956,7 +3138,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                 type="button"
                 onClick={() => handleCopy('pgn')}
                 disabled={moves.length === 0}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200 disabled:opacity-30"
+                className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200 disabled:opacity-30"
               >
                 <CopyIcon className="h-3.5 w-3.5" />
                 <span>{copiedType === 'pgn' ? (isEn ? 'Copied' : 'Đã chép') : 'PGN'}</span>
@@ -2965,10 +3147,10 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                 type="button"
                 onClick={handleDownloadPgn}
                 disabled={moves.length === 0}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200 disabled:opacity-30"
+                className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-medium text-stone-400 transition hover:bg-white/[0.05] hover:text-stone-200 disabled:opacity-30"
               >
                 <DownloadIcon className="h-3.5 w-3.5" />
-                <span>{isEn ? 'Export' : 'Tải PGN'}</span>
+                <span>{isEn ? 'Export' : 'Tải'}</span>
               </button>
             </div>
           </div>
@@ -2976,7 +3158,7 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
       </main>
 
       {/* Legal & Open-Source Attribution Footer (GPL-3.0 compliance) */}
-      <footer className="border-t border-white/[0.06] bg-[#1e1c1a] px-4 py-3 text-center text-[11px] text-stone-500">
+      <footer className="border-t border-white/[0.06] bg-[#141821] px-4 py-3 text-center text-[11px] text-stone-500">
         {isEn ? (
           <>
             JustChess • Licensed under{' '}
@@ -3005,6 +3187,64 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
             onClose={() => setPuzzleModalOpen(false)}
           />
         </Suspense>
+      )}
+
+      {showShortcuts && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowShortcuts(false)}>
+          <div className="w-full max-w-lg rounded-2xl bg-[#151922] p-5 ring-1 ring-white/[0.08] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-bold text-white">{isEn ? 'Keyboard shortcuts' : 'Phím tắt'}</h2>
+              <button type="button" onClick={() => setShowShortcuts(false)} className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs text-stone-300 hover:bg-white/[0.1]">{isEn ? 'Close' : 'Đóng'}</button>
+            </div>
+            <div className="space-y-2 text-sm">
+              {[
+                ['← / →', isEn ? 'Previous / next move' : 'Nước trước / sau'],
+                ['↑ / Home', isEn ? 'Start of game' : 'Về đầu ván'],
+                ['↓ / End', isEn ? 'End of game' : 'Về cuối ván'],
+                ['Right click', isEn ? 'Draw arrows / highlight squares' : 'Vẽ mũi tên / đánh dấu ô'],
+                ['Shift/Alt/Ctrl + Right click', isEn ? 'Arrow/highlight colors' : 'Đổi màu mũi tên/đánh dấu'],
+              ].map(([k, d]) => (
+                <div key={k} className="flex items-center justify-between gap-4 rounded-lg bg-white/[0.03] px-3 py-2">
+                  <span className="font-mono text-xs text-stone-200">{k}</span>
+                  <span className="text-stone-400 text-xs">{d}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showHistory && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowHistory(false)}>
+          <div className="w-full max-w-2xl rounded-2xl bg-[#151922] p-5 ring-1 ring-white/[0.08] shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-bold text-white">{isEn ? 'Game history' : 'Lịch sử ván đấu'}</h2>
+              <button type="button" onClick={() => setShowHistory(false)} className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs text-stone-300 hover:bg-white/[0.1]">{isEn ? 'Close' : 'Đóng'}</button>
+            </div>
+            {gameHistory.length === 0 ? (
+              <div className="rounded-xl bg-white/[0.03] p-6 text-center text-sm text-stone-400">
+                {isEn ? 'No saved games yet. Use "Save" to store a game.' : 'Chưa có ván đã lưu. Bấm "Lưu" để lưu ván.'}
+              </div>
+            ) : (
+              <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+                {gameHistory.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-3 py-2 ring-1 ring-white/[0.05]">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-stone-100">{item.name}</div>
+                      <div className="text-[11px] text-stone-500">
+                        {new Date(item.savedAt).toLocaleString()} • {item.moves.length} {isEn ? 'plies' : 'nước'}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button type="button" onClick={() => loadHistoryItem(item)} className="rounded-lg bg-[#81b64c]/15 px-2.5 py-1.5 text-xs font-semibold text-[#b4e07c] hover:bg-[#81b64c]/25">{isEn ? 'Load' : 'Mở'}</button>
+                      <button type="button" onClick={() => deleteHistoryItem(item.id)} className="rounded-lg bg-white/[0.05] px-2.5 py-1.5 text-xs text-stone-400 hover:bg-red-500/15 hover:text-red-300">{isEn ? 'Delete' : 'Xóa'}</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* Lazy-loaded Import Online / PGN / FEN Modal */}
