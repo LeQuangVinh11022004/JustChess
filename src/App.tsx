@@ -244,6 +244,14 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const [historySavedFlash, setHistorySavedFlash] = useState(false)
+  const [explorerOpen, setExplorerOpen] = useState(false)
+  const [explorerData, setExplorerData] = useState<{
+    fen: string
+    moves: Array<{ san: string; uci: string; white: number; draws: number; black: number; avgRating?: number }>
+    opening?: { eco?: string; name?: string }
+  } | null>(null)
+  const [explorerLoading, setExplorerLoading] = useState(false)
+  const [explorerError, setExplorerError] = useState<string | null>(null)
   const [gameHistory, setGameHistory] = useState<SavedHistoryItem[]>(() => {
     try {
       const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY)
@@ -806,6 +814,50 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
       controller.abort()
     }
   }, [fen, engineEnabled, engineMode, isGameOver])
+
+  // Lichess Opening Explorer (masters DB) for current position
+  useEffect(() => {
+    if (!explorerOpen) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      setExplorerLoading(true)
+      setExplorerError(null)
+      const url = `https://explorer.lichess.ovh/masters?fen=${encodeURIComponent(fen)}&topGames=0&moves=8`
+      void fetch(url, { signal: controller.signal })
+        .then((r) => {
+          if (!r.ok) throw new Error(`Explorer ${r.status}`)
+          return r.json() as Promise<any>
+        })
+        .then((data) => {
+          if (controller.signal.aborted) return
+          const moves = Array.isArray(data.moves)
+            ? data.moves.map((m: any) => ({
+                san: String(m.san ?? ''),
+                uci: String(m.uci ?? ''),
+                white: Number(m.white ?? 0),
+                draws: Number(m.draws ?? 0),
+                black: Number(m.black ?? 0),
+                avgRating: typeof m.averageRating === 'number' ? m.averageRating : undefined,
+              }))
+            : []
+          setExplorerData({
+            fen,
+            moves,
+            opening: data.opening ? { eco: data.opening.eco, name: data.opening.name } : undefined,
+          })
+          setExplorerLoading(false)
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return
+          setExplorerError(err instanceof Error ? err.message : 'Explorer error')
+          setExplorerLoading(false)
+        })
+    }, 200)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [explorerOpen, fen])
 
   // Run Maia-3 ONNX inference in Web Worker when model is ready and Maia/Compare is active
   useEffect(() => {
@@ -2755,6 +2807,59 @@ const [puzzleModalOpen, setPuzzleModalOpen] = useState<boolean>(false)
                         </div>
                       )
                     })}
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-white/[0.06] bg-black/10">
+                <button
+                  type="button"
+                  onClick={() => setExplorerOpen((v) => !v)}
+                  className="flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-white/[0.03]"
+                >
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">{isEn ? 'Opening Explorer' : 'Khám phá khai cuộc'}</div>
+                    <div className="text-[10px] text-stone-500">{isEn ? 'Lichess Masters book moves' : 'Nước đi từ Lichess Masters'}</div>
+                  </div>
+                  <span className="text-stone-400">{explorerOpen ? '▾' : '▸'}</span>
+                </button>
+                {explorerOpen && (
+                  <div className="px-4 pb-3">
+                    {explorerLoading && <div className="text-xs text-stone-500">{isEn ? 'Loading...' : 'Đang tải...'}</div>}
+                    {explorerError && <div className="text-xs text-red-400">{explorerError}</div>}
+                    {!explorerLoading && !explorerError && explorerData && explorerData.fen === fen && (
+                      <div className="space-y-1.5">
+                        {explorerData.opening?.name && (
+                          <div className="text-[11px] text-stone-400">{explorerData.opening.eco ? `${explorerData.opening.eco} · ` : ''}{explorerData.opening.name}</div>
+                        )}
+                        {explorerData.moves.length === 0 ? (
+                          <div className="text-xs text-stone-500">{isEn ? 'No book moves in this position.' : 'Không có nước sách cho thế cờ này.'}</div>
+                        ) : (
+                          explorerData.moves.map((m) => {
+                            const total = m.white + m.draws + m.black || 1
+                            const wPct = (m.white / total) * 100
+                            const dPct = (m.draws / total) * 100
+                            const bPct = (m.black / total) * 100
+                            return (
+                              <button
+                                key={m.uci + m.san}
+                                type="button"
+                                onClick={() => playUciMoveIfValid(m.uci)}
+                                className="flex w-full items-center gap-2 rounded-lg bg-white/[0.03] px-2 py-1.5 text-left hover:bg-white/[0.06]"
+                              >
+                                <span className="w-12 shrink-0 font-mono text-xs font-semibold text-stone-100">{m.san}</span>
+                                <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-black/20">
+                                  <div className="bg-stone-200/80" style={{ width: `${wPct}%` }} />
+                                  <div className="bg-stone-500/70" style={{ width: `${dPct}%` }} />
+                                  <div className="bg-slate-600/80" style={{ width: `${bPct}%` }} />
+                                </div>
+                                <span className="w-14 shrink-0 text-right text-[10px] text-stone-500">{total >= 1000 ? `${(total/1000).toFixed(1)}k` : total}</span>
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
